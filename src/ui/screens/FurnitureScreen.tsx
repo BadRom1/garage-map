@@ -80,21 +80,19 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
   };
 
   /** Appelée quand la liste ou son contenu change de taille : à l'arrivée, à l'ouverture d'un formulaire, puis du clavier. */
-  const reveal = () => {
+  const reveal = async () => {
     const content = list.current?.getNativeScrollRef();
     if (!content || !target.current || !scroll.current.height || !(form || isArriving.current)) return;
-    const spanOf = (view: ComponentRef<typeof View>) => {
-      let span = null as { top: number; bottom: number } | null;
-      view.measureLayout(content, (_x, y, _width, height) => {
-        span = { top: y, bottom: y + height };
-      });
-      return span;
-    };
-    const span = spanOf(target.current);
-    if (!span) return;
+    const spanOf = (view: ComponentRef<typeof View>) =>
+      new Promise<{ top: number; bottom: number } | null>((resolve) =>
+        view.measureLayout(content, (_x, y, _width, height) => resolve({ top: y, bottom: y + height }), () => resolve(null)),
+      );
+    const [span, shelfSpan] = await Promise.all([spanOf(target.current), !form && litShelf.current ? spanOf(litShelf.current) : null]);
+    // Une autre étagère a pu être choisie pendant la mesure.
+    if (!span || !(form || isArriving.current)) return;
     isArriving.current = false;
-    const offset = revealOffset(scroll.current, span, !form && litShelf.current ? spanOf(litShelf.current) : null);
-    if (offset !== null) void scrollTo(offset);
+    const offset = revealOffset(scroll.current, span, shelfSpan);
+    if (offset !== null) await scrollTo(offset);
   };
 
   if (!furniture) {
@@ -256,9 +254,9 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
         }}
         onLayout={(e) => {
           scroll.current.height = e.nativeEvent.layout.height;
-          reveal();
+          void reveal();
         }}
-        onContentSizeChange={reveal}
+        onContentSizeChange={() => void reveal()}
         ListHeaderComponent={
           <View>
             <FurnitureDrawing snapshot={snapshot} furniture={furniture} litSlot={slot} litRef={litShelf} onPick={pickSlot} />
