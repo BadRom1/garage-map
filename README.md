@@ -11,4 +11,4 @@ npm test
 npm run typecheck
 ```
 
-La CI teste chaque changement et compile un APK d'essai, joint à l'exécution. Il est signé avec une clé de debug : pas de version publiée tant qu'une clé privée n'est pas en place.
+La CI teste chaque changement et compile un APK, joint à l'exécution. Il est signé avec la clé du projet, créée une seule fois par `scripts/create-signing-key.sh` et gardée hors du dépôt. Sans cette clé (dans un fork, par exemple), il est signé avec une clé de debug et ne sert qu'aux essais.
