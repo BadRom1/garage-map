@@ -86,15 +86,15 @@ function readItem(value: unknown, index: number): Item {
   });
 }
 
-function checkUnique(values: readonly (string | number)[], what: string): void {
-  const seen = new Set<string | number>();
+function checkUnique(values: readonly string[], what: string): void {
+  const seen = new Set<string>();
   for (const value of values) {
     if (seen.has(value)) throw invalid(`${what} « ${value} » en double.`);
     seen.add(value);
   }
 }
 
-/** Lit et vérifie une sauvegarde entière, sans rien modifier. */
+/** Lit et vérifie une sauvegarde entière, sans rien modifier. Lettres et numéros de boîte en double sont admis : une fusion peut en laisser. */
 export function fromBackup(json: string): Backup {
   let content: unknown;
   try {
@@ -116,7 +116,6 @@ export function fromBackup(json: string): Backup {
   checkUnique(snapshot.furniture.map(({ id }) => id), 'identifiant de meuble');
   checkUnique(snapshot.boxes.map(({ id }) => id), 'identifiant de boîte');
   checkUnique(snapshot.items.map(({ id }) => id), 'identifiant d’objet');
-  checkUnique(snapshot.boxes.map(({ number }) => number), 'numéro de boîte');
 
   try {
     snapshot.furniture.forEach((furniture) => checkEntity(snapshot, 'furniture', furniture));

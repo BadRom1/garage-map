@@ -39,7 +39,8 @@ function checkFurniture(snapshot: Snapshot, furniture: Furniture): void {
   if (!isValidLetter(letter)) {
     throw new InventoryError('letter-invalid', 'Choisis une lettre de A à Z, sauf M (confusion avec les filetages M6, M8…).');
   }
-  if (snapshot.furniture.some((other) => other.id !== furniture.id && other.letter === letter)) {
+  // Une fusion peut donner deux meubles de même lettre : chacun peut garder la sienne, pas en prendre une déjà prise.
+  if (findFurniture(snapshot, furniture.id)?.letter !== letter && snapshot.furniture.some((other) => other.letter === letter)) {
     throw new InventoryError('letter-taken', `La lettre ${letter} est déjà prise par un autre meuble.`);
   }
   if (!Number.isInteger(slots) || slots < 1 || slots > MAX_SLOTS) {
@@ -49,11 +50,18 @@ function checkFurniture(snapshot: Snapshot, furniture: Furniture): void {
   if (used > slots) throw new InventoryError('not-empty', `Vide d’abord ${letter}${used} : cet emplacement n’est pas vide.`);
 }
 
+function checkBoxNumber(snapshot: Snapshot, { id, number }: Box): void {
+  if (findBox(snapshot, id)?.number !== number && snapshot.boxes.some((other) => other.number === number)) {
+    throw new InventoryError('number-taken', `Le numéro ${number} est déjà pris par une autre boîte.`);
+  }
+}
+
 /** Lève une `InventoryError` si l’entité ne peut pas exister ainsi dans cet inventaire. */
 export function checkEntity<K extends EntityKind>(snapshot: Snapshot, kind: K, entity: Entities[K]): void {
   if (kind === 'furniture') return checkFurniture(snapshot, entity as Furniture);
   checkName(entity.name);
   checkPlace(snapshot, (entity as Box | Item).place);
+  if (kind === 'box') checkBoxNumber(snapshot, entity as Box);
 }
 
 /** Lève une `InventoryError` si l’entité contient encore quelque chose. */

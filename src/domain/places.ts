@@ -3,6 +3,9 @@ import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot } from './types'
 /** Un code d’étagère a un ou deux chiffres (« B5 », « B12 ») : ne pas dépasser 99. */
 export const MAX_SLOTS = 40;
 
+/** Le plus grand numéro de boîte qu’on peut choisir : une faute de frappe décalerait tous les suivants. */
+export const MAX_BOX_NUMBER = 9999;
+
 const LETTERS = [...'ABCDEFGHIJKLNOPQRSTUVWXYZ'];
 
 /** Une majuscule de A à Z, sauf M qui se confondrait avec un filetage. */
@@ -58,6 +61,18 @@ export const shelfContents = (snapshot: Snapshot, place: ShelfPlace): { boxes: B
 
 export const itemsInBox = (snapshot: Snapshot, boxId: string): Item[] =>
   snapshot.items.filter(({ place }) => 'boxId' in place && place.boxId === boxId);
+
+function sharing<T>(entities: readonly T[], label: (entity: T) => unknown): T[][] {
+  const groups = new Map<unknown, T[]>();
+  for (const entity of entities) groups.set(label(entity), [...(groups.get(label(entity)) ?? []), entity]);
+  return [...groups.values()].filter((group) => group.length > 1);
+}
+
+/** Meubles de même lettre et boîtes de même numéro, créés chacun sur un téléphone. À départager par l’utilisateur : ils sont écrits sur des étiquettes. */
+export const findDuplicates = (snapshot: Snapshot): { furniture: Furniture[][]; boxes: Box[][] } => ({
+  furniture: sharing(snapshot.furniture, ({ letter }) => letter),
+  boxes: sharing(snapshot.boxes, ({ number }) => number),
+});
 
 export function shoppingList(snapshot: Snapshot): { out: Item[]; low: Item[] } {
   const bought = snapshot.items.filter(({ kind }) => kind !== 'tool');

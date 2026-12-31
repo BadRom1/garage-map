@@ -95,6 +95,17 @@ describe('search', () => {
     expect(groups.map(({ title }) => title)).toEqual(['Emplacement B1', 'Rangé ici', 'Boîtes']);
   });
 
+  it('un code partagé par deux meubles montre les deux étagères et leurs contenus', () => {
+    const [first] = GARAGE.furniture;
+    const twin = { ...first, id: 'f-A2', name: 'Autre armoire', slots: 7 };
+    const garage = { ...GARAGE, furniture: [...GARAGE.furniture, twin], items: [...GARAGE.items, makeItem('x', 'Rabot', { furnitureId: 'f-A2', slot: 2 })] };
+    const { groups, itemCount } = search(garage, 'A2');
+    expect(groups[0]).toMatchObject({ title: 'Emplacement A2', hits: [{ furniture: first }, { furniture: twin, place: { furnitureId: 'f-A2', slot: 2 } }] });
+    expect(groups[1].hits.map(label)).toEqual(['Colle à bois', 'Silicone sanitaire blanc', 'Colle époxy', 'Rabot']);
+    expect(itemCount).toBe(4);
+    expect(search(garage, 'A7').groups[0].hits).toMatchObject([{ furniture: twin }]);
+  });
+
   it('accepte un code à deux chiffres, seulement si l’étagère existe', () => {
     expect(found('L12')).toEqual(['L12']);
     expect(search(GARAGE, 'L13').groups[0]?.title).not.toBe('Emplacement L13');

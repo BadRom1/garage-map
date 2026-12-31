@@ -21,10 +21,11 @@ const KINDS: { value: Furniture['kind']; label: string }[] = [
   { value: 'drawers', label: 'Tiroirs' },
 ];
 
-function letterError(snapshot: Snapshot, letter: string, ownId?: string): string | null {
+function letterError(snapshot: Snapshot, letter: string, own?: Furniture | null): string | null {
+  if (letter === own?.letter) return null;
   if (letter === 'M') return 'Pas de meuble M : on le confondrait avec les filetages M6, M8…';
   if (letter && !isValidLetter(letter)) return 'Choisis une lettre de A à Z.';
-  const other = snapshot.furniture.find((f) => f.letter === letter && f.id !== ownId);
+  const other = snapshot.furniture.find((f) => f.letter === letter);
   return other ? `La lettre ${letter} est déjà prise par « ${other.name} ».` : null;
 }
 
@@ -74,7 +75,7 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
     navigate();
   };
 
-  const badLetter = letterError(snapshot, input.letter, existing?.id);
+  const badLetter = letterError(snapshot, input.letter, existing);
   const missing = { letter: !input.letter && 'Donne une lettre à ce meuble.', name: !cleanName(input.name) && 'Donne un nom à ce meuble.', zone: !cleanName(input.zone) && 'Indique où il se trouve.' };
   const zones = [...new Set([...snapshot.furniture.map((f) => f.zone), ...FIRST_ZONES])];
 
