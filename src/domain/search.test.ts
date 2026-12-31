@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+
+import { GARAGE, makeItem } from './fixtures';
+import { search, type SearchHit } from './search';
+import type { Snapshot } from './types';
+
+const label = (hit: SearchHit) => (hit.type === 'item' ? hit.item.name : hit.type === 'box' ? `Boîte ${hit.box.number}` : hit.code);
+const found = (query: string, snapshot = GARAGE) => search(snapshot, query).groups.flatMap(({ hits }) => hits.map(label));
+
+describe('search', () => {
+  it('« 12 » trouve 8 objets groupés par catégorie et dimension', () => {
+    const { groups, itemCount, boxCount } = search(GARAGE, '12');
+    expect([itemCount, boxCount]).toEqual([8, 0]);
+    expect(groups.map(({ title, hits }) => [title, hits.length])).toEqual([
+      ['Clés, 12 mm', 2],
+      ['Douilles, 12 mm', 1],
+      ['Rallonges de cliquet, 12 cm', 1],
+      ['Mèches et forets, 12 mm', 2],
+      ['Chevilles, 12 mm', 1],
+      ['Boulons et écrous, M12', 1],
+    ]);
+  });
+
+  it.each([
+    ['12 cm', ['Rallonge de 12 cm']],
+    ['120 mm', ['Rallonge de 12 cm']],
+    ['0,6 m', ['Niveau de 60 cm']],
+    ['12x160', ['Mèche béton 12 × 160']],
+    ['12 × 160', ['Mèche béton 12 × 160']],
+    ['3,5', ['Vis placo 3,5 × 35']],
+    ['3.5', ['Vis placo 3,5 × 35']],
+    ['m12', ['Boulon M12 × 80']],
+    ['M12', ['Boulon M12 × 80']],
+    ['120', ['Papier abrasif grain 120']],
+    ['1/2', ['Douille de 12, carré 1/2', 'Douille de 17, carré 1/2']],
+    ['½ 17', ['Douille de 17, carré 1/2']],
+    ['foret béton', ['Mèche béton 12 × 160', 'Mèche béton 8 × 160']],
+    ['méche', ['Mèche béton 12 × 160', 'Mèche bois 12', 'Mèche béton 8 × 160', 'Mèche métal 6']],
+    ['perseuse', ['Perceuse à percussion']],
+    ['silicone', ['Silicone sanitaire blanc']],
+    ['mastic', ['Silicone sanitaire blanc']],
+    ['wago', ['Dominos']],
+    ['boîte 4', ['Boîte 4']],
+    ['tournevis', []],
+    ['   ', []],
+    ['de', []],
+  ])('« %s »', (query, expected) => expect(found(query)).toEqual(expected));
+
+  it('donne le code et la boîte de chaque objet', () => {
+    const [hit] = search(GARAGE, 'molly').groups[0].hits;
+    expect(hit).toMatchObject({ type: 'item', code: 'B1', box: { number: 4 } });
+  });
+
+  it('compte le contenu d’une boîte', () => {
+    expect(search(GARAGE, 'boîte 4').groups).toMatchObject([{ title: 'Boîtes', hits: [{ type: 'box', code: 'B1', itemCount: 3 }] }]);
+  });
+
+  it('un code montre l’étagère et son contenu', () => {
+    const result = search(GARAGE, ' b5 ');
+    expect(result.groups.map(({ title, hits }) => [title, hits.length])).toEqual([['Emplacement B5', 1], ['Rangé ici', 3]]);
+    expect(result.itemCount).toBe(3);
+    expect(result.groups[0].hits[0]).toMatchObject({ type: 'shelf', code: 'B5', furniture: { letter: 'B' }, place: { furnitureId: 'f-B', slot: 5 } });
+  });
+
+  it('un code compte aussi ce qui est dans les boîtes', () => {
+    const { groups, itemCount, boxCount } = search(GARAGE, 'B1');
+    expect([itemCount, boxCount]).toEqual([3, 1]);
+    expect(groups.map(({ title }) => title)).toEqual(['Emplacement B1', 'Rangé ici', 'Boîtes']);
+  });
+
+  it('accepte un code à deux chiffres, seulement si l’étagère existe', () => {
+    expect(found('L12')).toEqual(['L12']);
+    expect(search(GARAGE, 'L13').groups[0]?.title).not.toBe('Emplacement L13');
+    expect(search(GARAGE, 'Z1').itemCount).toBe(0);
+  });
+
+  it('reste nettement sous 100 ms sur 3000 objets', () => {
+    const names = GARAGE.items.map(({ name }) => name);
+    const items = Array.from({ length: 3000 }, (_, i) => makeItem(`x${i}`, `${names[i % names.length]} lot ${i}`, { furnitureId: 'f-A', slot: 1 }));
+    const big: Snapshot = { ...GARAGE, items };
+    for (const query of ['foret béton 12', '12', 'perseuse', 'A1']) {
+      const start = performance.now();
+      search(big, query);
+      expect(performance.now() - start, query).toBeLessThan(60);
+    }
+  });
+});

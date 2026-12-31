@@ -1,0 +1,73 @@
+import type { SqlDb } from './db';
+
+/** On n’édite jamais une migration publiée : on en ajoute une à la fin. */
+const MIGRATIONS = [
+  `
+  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+
+  -- seq garde l’ordre d’ajout, qui est l’ordre d’affichage.
+  CREATE TABLE furniture (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    letter TEXT NOT NULL,
+    name TEXT NOT NULL,
+    zone TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('shelves', 'drawers')),
+    slots INTEGER NOT NULL CHECK (slots >= 1),
+    position REAL NOT NULL,
+    deleted_at INTEGER
+  );
+
+  CREATE TABLE box (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    number INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    furniture_id TEXT NOT NULL REFERENCES furniture (id),
+    slot INTEGER NOT NULL,
+    deleted_at INTEGER
+  );
+
+  CREATE TABLE item (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL,
+    dimensions TEXT NOT NULL,
+    fractions TEXT NOT NULL,
+    is_tool INTEGER NOT NULL,
+    stock TEXT NOT NULL CHECK (stock IN ('ok', 'low', 'out')),
+    is_out INTEGER NOT NULL,
+    furniture_id TEXT REFERENCES furniture (id),
+    slot INTEGER,
+    box_id TEXT REFERENCES box (id),
+    deleted_at INTEGER,
+    CHECK ((furniture_id IS NULL) = (slot IS NULL)),
+    CHECK ((furniture_id IS NULL) <> (box_id IS NULL))
+  );
+
+  -- Une ligne par champ modifié ; value est du JSON.
+  CREATE TABLE change (
+    clock TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    entity TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    field TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (clock, device_id, entity, entity_id, field)
+  ) WITHOUT ROWID;
+  `,
+];
+
+export async function migrate(db: SqlDb): Promise<void> {
+  await db.transaction(async () => {
+    const [{ user_version: current }] = await db.all<{ user_version: number }>('PRAGMA user_version');
+    if (current > MIGRATIONS.length) {
+      throw new Error('Cet inventaire a été créé par une version plus récente de Garage Map. Mettez l’appli à jour.');
+    }
+    for (let version = current; version < MIGRATIONS.length; version++) {
+      await db.exec(MIGRATIONS[version]);
+      await db.exec(`PRAGMA user_version = ${version + 1}`);
+    }
+  });
+}

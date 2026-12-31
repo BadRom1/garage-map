@@ -14,7 +14,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.garagemap"
+      "package": "app.garagemap",
+      "backgroundColor": "#0f4c4a"
     },
     "plugins": [
       "expo-sqlite",

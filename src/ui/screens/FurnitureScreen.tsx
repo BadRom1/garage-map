@@ -1,0 +1,304 @@
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
+import type { Undo } from '../../domain/inventory';
+import { findFurniture, itemsInBox, shelfCode, shelfContents } from '../../domain/places';
+import type { Box, Item } from '../../domain/types';
+import { Button } from '../components/Button';
+import { FurnitureDrawing } from '../components/FurnitureDrawing';
+import { ItemLine } from '../components/ItemLine';
+import { NameForm } from '../components/NameForm';
+import { blockEdge, Card, EmptyCard } from '../components/Rows';
+import { FurnitureHeader, Header, Screen } from '../components/Screen';
+import { TabBar } from '../components/TabBar';
+import { Txt } from '../components/Txt';
+import { boxTitle, shelfPhrase, STOCKS } from '../labels';
+import { run } from '../state/actions';
+import { useBack, useKeyboardShown } from '../state/hooks';
+import { useInventory, useSnapshot } from '../state/InventoryProvider';
+import { landing } from '../state/navigation';
+import { rememberItem, session } from '../state/session';
+import { colors } from '../theme';
+
+type Form = { kind: 'item'; id: string } | { kind: 'box'; id: string } | { kind: 'new-box'; name: string };
+type Edges = { first: boolean; last: boolean };
+type Row = { key: string } & Edges & ({ type: 'box'; box: Box; count: number } | { type: 'box-empty' } | { type: 'item'; item: Item });
+
+type Props = { furnitureId: string; initialSlot: number; initialItemId: string | null; token: string | null };
+
+export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token }: Props) {
+  const snapshot = useSnapshot();
+  const inventory = useInventory();
+  const router = useRouter();
+  const [pickedSlot, setPickedSlot] = useState(initialSlot);
+  const [openItemId, setOpenItemId] = useState(initialItemId);
+  const [form, setForm] = useState<Form | null>(null);
+
+  const list = useRef<FlatList<Row>>(null);
+  const scroll = useRef({ offset: 0, height: 0, titleY: 0 });
+
+  useFocusEffect(
+    useCallback(() => {
+      landing.current = token;
+      return () => {
+        landing.current = null;
+      };
+    }, [token]),
+  );
+  useBack(form !== null, () => setForm(null));
+
+  const furniture = findFurniture(snapshot, furnitureId);
+  const slot = Math.min(pickedSlot, furniture?.slots ?? pickedSlot);
+  const rows = useMemo(() => {
+    const { boxes, loose } = shelfContents(snapshot, { furnitureId, slot });
+    const itemRows = (items: Item[], underBox: boolean): Row[] =>
+      items.map((item, i) => ({ type: 'item', key: item.id, item, first: !underBox && i === 0, last: i === items.length - 1 }));
+    return [
+      ...boxes.flatMap((box): Row[] => {
+        const items = itemsInBox(snapshot, box.id);
+        const content: Row[] = items.length ? itemRows(items, true) : [{ type: 'box-empty', key: `${box.id}:vide`, first: false, last: true }];
+        return [{ type: 'box', key: box.id, box, count: items.length, first: true, last: false }, ...content];
+      }),
+      ...itemRows(loose, false),
+    ];
+  }, [snapshot, furnitureId, slot]);
+
+  // Le clavier réduit la liste : on ramène à l'écran le formulaire en cours de saisie.
+  useKeyboardShown(() => {
+    if (!form) return;
+    if (form.kind === 'new-box') return list.current?.scrollToEnd();
+    const index = rows.findIndex((row) => row.key === form.id);
+    if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: form.kind === 'item' ? 1 : 0 });
+  });
+
+  if (!furniture) {
+    return (
+      <Screen>
+        <Header title="Meuble introuvable" onBack={() => router.back()} />
+        <View style={styles.content}>
+          <EmptyCard title="Ce meuble n’existe plus" text="Il a été supprimé, ou l’inventaire a été remplacé." action="Voir le garage" onPress={() => router.dismissTo('/garage')} />
+        </View>
+        <TabBar active="garage" stacked />
+      </Screen>
+    );
+  }
+
+  const shelf = { furnitureId, slot };
+  const code = shelfCode(snapshot, shelf);
+
+  const pickSlot = (next: number) => {
+    setPickedSlot(next);
+    setOpenItemId(null);
+    setForm(null);
+    // Sur un meuble haut, le contenu de l'étagère serait sinon sous le bas de l'écran.
+    const { offset, height, titleY } = scroll.current;
+    const wanted = titleY - height + 200;
+    if (height > 0 && offset < wanted) list.current?.scrollToOffset({ offset: wanted });
+  };
+
+  const change = (key: string, text: string, write: () => Promise<Undo>, after?: () => void, restore?: () => void) =>
+    void run(key, async () => {
+      const undo = await write();
+      after?.();
+      return { text, undo, restore };
+    });
+
+  const createBox = (name: string) =>
+    void run('new-box', async () => {
+      const { number, undo } = await inventory.addBox(name, shelf);
+      setForm(null);
+      return { text: `Boîte ${number} : créée en ${code}`, undo, restore: () => setForm({ kind: 'new-box', name }) };
+    });
+
+  const renderRow = ({ item: row }: { item: Row }) => {
+    const edge = [blockEdge(row.first, row.last), row.first && styles.block];
+    if (row.type === 'box') {
+      return <View style={edge}>{renderBox(row.box, row.count)}</View>;
+    }
+    if (row.type === 'box-empty') {
+      return (
+        <View style={[edge, styles.emptyBox]}>
+          <Txt>Cette boîte est vide pour l’instant.</Txt>
+        </View>
+      );
+    }
+    const { item } = row;
+    const open = openItemId === item.id;
+    return (
+      <View style={row.first && styles.block}>
+        <ItemLine
+          item={item}
+          open={open}
+          first={row.first}
+          last={row.last}
+          renaming={form?.kind === 'item' && form.id === item.id}
+          onToggle={() => {
+            setOpenItemId(open ? null : item.id);
+            setForm(null);
+            if (!open) rememberItem(item.id);
+          }}
+          onStock={(stock) => change(`stock:${item.id}`, `${item.name} : ${STOCKS.find((s) => s.value === stock)!.label.toLowerCase()}`, () => inventory.setStock(item.id, stock))}
+          onOut={(isOut) => change(`out:${item.id}`, `${item.name} : ${isOut ? 'sorti' : 'à sa place'}`, () => inventory.setOut(item.id, isOut))}
+          onMove={() => {
+            setForm(null);
+            router.push({ pathname: '/choisir', params: { objet: item.id } });
+          }}
+          onStartRename={() => setForm({ kind: 'item', id: item.id })}
+          onCancelRename={() => setForm(null)}
+          onRename={(name) => change(`rename:${item.id}`, `${name} : modifié`, () => inventory.renameItem(item.id, name), () => setForm(null))}
+          onRemove={() =>
+            change(`remove:${item.id}`, `${item.name} : supprimé`, () => inventory.removeItem(item.id), () => setOpenItemId(null), () => setOpenItemId(item.id))
+          }
+        />
+      </View>
+    );
+  };
+
+  const renderBox = (box: Box, count: number) => {
+    const editing = form?.kind === 'box' && form.id === box.id;
+    return (
+      <View style={styles.box}>
+        <View style={styles.boxBar}>
+          <Txt weight="bold" style={styles.boxName} accessibilityRole="header">
+            {boxTitle(box)}
+          </Txt>
+          {!editing && (
+            <View style={styles.boxActions}>
+              <Button
+                label="Déplacer"
+                variant="link"
+                accessibilityLabel={`Déplacer la boîte ${box.number}`}
+                onPress={() => {
+                  setForm(null);
+                  router.push({ pathname: '/choisir', params: { boite: box.id } });
+                }}
+              />
+              <Button label="Modifier" variant="link" accessibilityLabel={`Modifier la boîte ${box.number}`} onPress={() => setForm({ kind: 'box', id: box.id })} />
+            </View>
+          )}
+        </View>
+        {editing && (
+          <>
+            <NameForm
+              label={`Que contient la boîte ${box.number} ?`}
+              initial={box.name}
+              submitLabel="Enregistrer"
+              cancelLabel="Annuler la modification"
+              onSubmit={(name) => change(`rename:${box.id}`, `Boîte ${box.number} : renommée`, () => inventory.renameBox(box.id, name), () => setForm(null))}
+              onCancel={() => setForm(null)}
+            />
+            {count === 0 ? (
+              <Button
+                label="Supprimer la boîte"
+                variant="outline"
+                accessibilityLabel={`Supprimer la boîte ${box.number}`}
+                onPress={() => change(`remove:${box.id}`, `Boîte ${box.number} : supprimée`, () => inventory.removeBox(box.id), () => setForm(null))}
+              />
+            ) : (
+              <Txt size={15}>Pour supprimer cette boîte, range d’abord son contenu ailleurs.</Txt>
+            )}
+          </>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <Screen>
+      <FurnitureHeader furniture={furniture} all={snapshot.furniture} onBack={() => router.back()} />
+      <FlatList
+        ref={list}
+        style={styles.fill}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        data={rows}
+        extraData={[openItemId, form]}
+        keyExtractor={(row) => row.key}
+        renderItem={renderRow}
+        onScroll={(e) => {
+          scroll.current.offset = e.nativeEvent.contentOffset.y;
+        }}
+        onLayout={(e) => {
+          scroll.current.height = e.nativeEvent.layout.height;
+        }}
+        onScrollToIndexFailed={() => {}}
+        ListHeaderComponent={
+          <View>
+            <FurnitureDrawing snapshot={snapshot} furniture={furniture} litSlot={slot} onPick={pickSlot} />
+            <View
+              style={styles.shelfBar}
+              onLayout={(e) => {
+                scroll.current.titleY = e.nativeEvent.layout.y;
+              }}>
+              <Txt size={18} weight="bold" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.fill}>
+                {shelfPhrase(furniture, code)}
+              </Txt>
+              <Button
+                label="Ajouter ici"
+                accessibilityLabel={`Ajouter ici, en ${code}`}
+                onPress={() => {
+                  session.set({ addPlace: shelf });
+                  router.push('/ajouter-ici');
+                }}
+              />
+            </View>
+          </View>
+        }
+        ListEmptyComponent={
+          <Card>
+            <Txt>Rien d’inventorié ici pour l’instant.</Txt>
+          </Card>
+        }
+        ListFooterComponent={
+          <View style={styles.footer}>
+            {form?.kind === 'new-box' ? (
+              <Card>
+                <NameForm
+                  label="Que contient la nouvelle boîte ?"
+                  placeholder="Raccords de plomberie"
+                  initial={form.name}
+                  submitLabel="Créer la boîte"
+                  cancelLabel="Annuler la nouvelle boîte"
+                  onSubmit={createBox}
+                  onCancel={() => setForm(null)}
+                />
+              </Card>
+            ) : (
+              <Button
+                label="Nouvelle boîte"
+                variant="outline"
+                accessibilityLabel={`Nouvelle boîte en ${code}`}
+                style={styles.newBox}
+                onPress={() => {
+                  setOpenItemId(null);
+                  setForm({ kind: 'new-box', name: '' });
+                }}
+              />
+            )}
+            <Button
+              label="Modifier le meuble"
+              variant="link"
+              accessibilityLabel={`Modifier le meuble ${furniture.letter}`}
+              onPress={() => router.push({ pathname: '/meuble/formulaire', params: { id: furniture.id } })}
+            />
+          </View>
+        }
+      />
+      <TabBar active="garage" stacked />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  content: { padding: 16, paddingBottom: 108 },
+  shelfBar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 8 },
+  block: { marginTop: 10 },
+  box: { gap: 8, paddingVertical: 6, paddingLeft: 14, paddingRight: 10, backgroundColor: colors.cardboard },
+  boxBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
+  boxName: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
+  boxActions: { flexDirection: 'row', gap: 10 },
+  emptyBox: { padding: 14, backgroundColor: colors.white },
+  footer: { gap: 10, marginTop: 10 },
+  newBox: { borderRadius: 14 },
+});

@@ -1,0 +1,58 @@
+import { useRouter } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardTop } from '../state/hooks';
+import { session } from '../state/session';
+import { colors, TAB_BAR_HEIGHT } from '../theme';
+import { ripple } from './Button';
+import { Icon, type IconName } from './Icon';
+import { Txt } from './Txt';
+
+export type TabName = 'index' | 'garage' | 'ajouter' | 'racheter';
+
+const TABS: { name: TabName; href: '/' | '/garage' | '/ajouter' | '/racheter'; label: string; icon: IconName }[] = [
+  { name: 'index', href: '/', label: 'Chercher', icon: 'search' },
+  { name: 'garage', href: '/garage', label: 'Garage', icon: 'garage' },
+  { name: 'ajouter', href: '/ajouter', label: 'Ajouter', icon: 'plus' },
+  { name: 'racheter', href: '/racheter', label: 'À racheter', icon: 'cart' },
+];
+
+/** `stacked` : affichée par un écran posé au-dessus des onglets, qu'il faut alors refermer. */
+export function TabBar({ active, stacked }: { active: TabName; stacked?: boolean }) {
+  const router = useRouter();
+  const { bottom } = useSafeAreaInsets();
+  const keyboardTop = useKeyboardTop();
+  if (keyboardTop !== null) return null;
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel="Navigation principale" style={[styles.bar, { paddingBottom: bottom }]}>
+      {TABS.map(({ name, href, label, icon }) => {
+        const selected = name === active;
+        const color = selected ? colors.teal : colors.mutedOnWhite;
+        return (
+          <Pressable
+            key={name}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            android_ripple={ripple}
+            style={[styles.tab, selected && styles.selected]}
+            onPress={() => {
+              if (name === 'index') session.set({ query: '' });
+              if (stacked) router.dismissTo(href);
+              else router.navigate(href);
+            }}>
+            <Icon name={icon} color={color} width={2.2} />
+            <Txt size={14} weight="semibold" color={color} maxFontSizeMultiplier={1.3} numberOfLines={1}>
+              {label}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: { flexDirection: 'row', backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: '#c5cfcc' },
+  tab: { flex: 1, minHeight: TAB_BAR_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 3, borderTopWidth: 4, borderTopColor: 'transparent', paddingBottom: 4 },
+  selected: { borderTopColor: colors.teal },
+});

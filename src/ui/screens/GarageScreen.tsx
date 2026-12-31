@@ -1,0 +1,45 @@
+import { useRouter } from 'expo-router';
+import { ScrollView, StyleSheet } from 'react-native';
+import { Button, IconButton } from '../components/Button';
+import { FurnitureGrid } from '../components/FurnitureGrid';
+import { EmptyCard } from '../components/Rows';
+import { Header, Screen } from '../components/Screen';
+import { plural } from '../labels';
+import { useSnapshot } from '../state/InventoryProvider';
+import { useOpen } from '../state/navigation';
+import { colors } from '../theme';
+
+export function GarageScreen() {
+  const snapshot = useSnapshot();
+  const router = useRouter();
+  const open = useOpen();
+  const count = snapshot.furniture.length;
+  const addFurniture = () => router.push('/meuble/formulaire');
+
+  return (
+    <Screen>
+      <Header
+        title="Le garage"
+        sub={count ? `${plural(count, 'meuble')}, rangé${count > 1 ? 's' : ''} par mur` : 'Aucun meuble pour l’instant'}
+        right={<IconButton icon="settings" label="Réglages et sauvegarde" color={colors.white} onPress={() => router.push('/reglages')} />}
+      />
+      <ScrollView contentContainerStyle={styles.content}>
+        {count === 0 ? (
+          <EmptyCard
+            title="Ajoute ton premier meuble"
+            text="Armoire, étagère, établi, bloc à tiroirs : chaque meuble reçoit une lettre, et chaque étagère un numéro."
+            action="Ajouter un meuble"
+            onPress={addFurniture}
+          />
+        ) : (
+          <>
+            <FurnitureGrid snapshot={snapshot} onOpen={(f) => open.shelf({ furnitureId: f.id, slot: 1 })} />
+            <Button label="Ajouter un meuble" variant="outline" big onPress={addFurniture} />
+          </>
+        )}
+      </ScrollView>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({ content: { gap: 20, padding: 16, paddingBottom: 108 } });

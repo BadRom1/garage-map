@@ -1,0 +1,66 @@
+import { InventoryError } from './inventory';
+import { findBox, findFurniture, isValidLetter, itemsInBox, MAX_SLOTS } from './places';
+import type { Box, Furniture, Item, Place, Snapshot } from './types';
+
+export type Entities = { furniture: Furniture; box: Box; item: Item };
+export type EntityKind = keyof Entities;
+
+const slotWord = (furniture: Furniture) => (furniture.kind === 'drawers' ? 'de tiroir' : 'd’étagère');
+
+function checkName(name: string): void {
+  if (!name.trim()) throw new InventoryError('name-empty', 'Le nom ne peut pas être vide.');
+}
+
+function checkPlace(snapshot: Snapshot, place: Place): void {
+  if ('boxId' in place) {
+    if (!findBox(snapshot, place.boxId)) throw new InventoryError('not-found', 'Cette boîte n’existe plus.');
+    return;
+  }
+  const furniture = findFurniture(snapshot, place.furnitureId);
+  if (!furniture) throw new InventoryError('not-found', 'Ce meuble n’existe plus.');
+  if (!Number.isInteger(place.slot) || place.slot < 1 || place.slot > furniture.slots) {
+    throw new InventoryError('slot-invalid', `Le meuble ${furniture.letter} n’a pas ${slotWord(furniture)} ${place.slot}.`);
+  }
+}
+
+/** Le plus grand numéro d’étagère occupé dans ce meuble, 0 s’il est vide. */
+function lastUsedSlot(snapshot: Snapshot, furnitureId: string): number {
+  let last = 0;
+  for (const { place } of [...snapshot.boxes, ...snapshot.items]) {
+    if (!('boxId' in place) && place.furnitureId === furnitureId) last = Math.max(last, place.slot);
+  }
+  return last;
+}
+
+function checkFurniture(snapshot: Snapshot, furniture: Furniture): void {
+  checkName(furniture.name);
+  const { letter, slots } = furniture;
+  if (!isValidLetter(letter)) {
+    throw new InventoryError('letter-invalid', 'Choisissez une lettre de A à Z, sauf M (confusion avec les filetages M6, M8…).');
+  }
+  if (snapshot.furniture.some((other) => other.id !== furniture.id && other.letter === letter)) {
+    throw new InventoryError('letter-taken', `La lettre ${letter} est déjà prise par un autre meuble.`);
+  }
+  if (!Number.isInteger(slots) || slots < 1 || slots > MAX_SLOTS) {
+    throw new InventoryError('slot-invalid', `Un meuble a entre 1 et ${MAX_SLOTS} étagères ou tiroirs.`);
+  }
+  const used = lastUsedSlot(snapshot, furniture.id);
+  if (used > slots) throw new InventoryError('not-empty', `Videz d’abord ${letter}${used} : cet emplacement n’est pas vide.`);
+}
+
+/** Lève une `InventoryError` si l’entité ne peut pas exister ainsi dans cet inventaire. */
+export function checkEntity<K extends EntityKind>(snapshot: Snapshot, kind: K, entity: Entities[K]): void {
+  if (kind === 'furniture') return checkFurniture(snapshot, entity as Furniture);
+  checkName(entity.name);
+  checkPlace(snapshot, (entity as Box | Item).place);
+}
+
+/** Lève une `InventoryError` si l’entité contient encore quelque chose. */
+export function checkRemovable(snapshot: Snapshot, kind: EntityKind, id: string): void {
+  if (kind === 'furniture' && lastUsedSlot(snapshot, id) > 0) {
+    throw new InventoryError('not-empty', 'Ce meuble n’est pas vide : rangez d’abord son contenu ailleurs.');
+  }
+  if (kind === 'box' && itemsInBox(snapshot, id).length > 0) {
+    throw new InventoryError('not-empty', 'Cette boîte n’est pas vide : rangez d’abord son contenu ailleurs.');
+  }
+}
