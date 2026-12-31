@@ -11,6 +11,7 @@ import { Footer, Header, Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { slotWord } from '../labels';
 import { run } from '../state/actions';
+import { useFrozen } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
 import { shelfHref, useGo, useLanding } from '../state/navigation';
 import { colors, TOUCH } from '../theme';
@@ -35,7 +36,9 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
   const router = useRouter();
   const { go, isHere } = useGo();
   const newLanding = useLanding();
-  const existing = furnitureId ? findFurniture(snapshot, furnitureId) : null;
+  const found = furnitureId ? findFurniture(snapshot, furnitureId) : null;
+  // Supprimé par l’autre téléphone, il reste à l’écran : enregistrer dira qu’il n’existe plus, au lieu d’en créer un.
+  const existing = useFrozen(found, !found);
 
   const [blank] = useState<FurnitureInput>(() => ({ letter: nextLetter(snapshot), name: '', zone: snapshot.furniture.at(-1)?.zone ?? FIRST_ZONES[0], kind: 'shelves', slots: 6 }));
   const initial: FurnitureInput = existing ?? blank;

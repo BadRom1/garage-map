@@ -9,7 +9,7 @@ import { CHUNK, createLink } from './link';
 import { nodeCrypto, nodeTransport } from './node';
 import { PROTOCOL, readCode, toCode } from './pairing';
 import type { ByteChannel, Transport } from './ports';
-import { createSynchronizer } from './synchronizer';
+import { createSynchronizer, type Associate } from './synchronizer';
 
 type Phone = Inventory & Replica;
 const cleanups: (() => void)[] = [];
@@ -37,13 +37,13 @@ async function expectSame(a: Phone, b: Phone) {
   expect(contents(a)).toEqual(contents(b));
 }
 
-async function show(replica: Replica, transport = nodeTransport, listenMs?: number) {
+async function show(replica: Replica, transport = nodeTransport, listenMs?: number, associate: Associate = async () => {}) {
   const onConnected = vi.fn();
-  const run = await createSynchronizer(replica, transport, nodeCrypto, listenMs).show(onConnected);
+  const run = await createSynchronizer(replica, transport, nodeCrypto, associate, listenMs).show(onConnected);
   cleanups.push(run.stop);
   return { ...run, onConnected };
 }
-const scan = (replica: Replica, code: string, transport = nodeTransport) => createSynchronizer(replica, transport, nodeCrypto).scan(code);
+const scan = (replica: Replica, code: string, transport = nodeTransport, associate: Associate = async () => {}) => createSynchronizer(replica, transport, nodeCrypto, associate).scan(code);
 
 async function synchronize(host: Phone, guest: Phone): Promise<[SyncReport, SyncReport]> {
   const run = await show(host);
@@ -150,18 +150,72 @@ describe('synchro sur un vrai réseau local', () => {
   });
 });
 
-describe('pannes', () => {
-  /** Laisse passer `budget` octets écrits, puis coupe. */
-  const cutAfter = (budget: number) => (channel: ByteChannel): ByteChannel => ({
-    ...channel,
-    async write(bytes) {
-      budget -= bytes.length;
-      if (budget >= 0) return channel.write(bytes);
-      channel.close();
-      throw new Error('coupé');
-    },
+/** Laisse passer `budget` octets écrits, puis coupe. */
+const cutAfter = (budget: number) => (channel: ByteChannel): ByteChannel => ({
+  ...channel,
+  async write(bytes) {
+    budget -= bytes.length;
+    if (budget >= 0) return channel.write(bytes);
+    channel.close();
+    throw new Error('coupé');
+  },
+});
+
+describe('association pendant l’échange', () => {
+  type Known = Parameters<Associate>[0] | null;
+  /** `known` : ce que chaque téléphone a retenu. */
+  async function pair(wrap: (channel: ByteChannel) => ByteChannel = (channel) => channel) {
+    const [a, b] = [await openPhone('a'), await openPhone('b')];
+    await a.addFurniture(shelves('A'));
+    const known: { host: Known; guest: Known } = { host: null, guest: null };
+    const run = await show(a, nodeTransport, undefined, async (association) => void (known.host = association));
+    const guest = scan(b, run.code, wrapped(wrap), async (association) => void (known.guest = association));
+    const [result] = await Promise.allSettled([guest.report]);
+    if (run.onConnected.mock.calls.length) await run.report.catch(() => undefined);
+    run.stop();
+    return { a, b, known, result, code: run.code };
+  }
+
+  it('donne la même clé aux deux, un rôle à chacun, et jamais la clé du QR code', async () => {
+    const { known, result, code } = await pair();
+    expect(result.status).toBe('fulfilled');
+    expect(known).toEqual({ host: { key: expect.stringMatching(/^[0-9A-F]{64}$/), side: 'host' }, guest: { key: known.host!.key, side: 'guest' } });
+    expect(code).not.toContain(known.host!.key);
   });
 
+  it('coupée n’importe où, les deux l’ont, ou celui qui scanne voit l’échec', async () => {
+    for (let cutAt = 0; ; cutAt += 40) {
+      const { known, result } = await pair(cutAfter(cutAt));
+      if (result.status === 'fulfilled') {
+        expect(known.guest!.key).toBe(known.host!.key);
+        break;
+      }
+      // Celui qui affiche ne retient jamais une clé que l’autre n’a pas.
+      if (known.host) expect(known.guest!.key).toBe(known.host.key);
+    }
+  });
+
+  it('un accusé perdu est un échec, même si l’inventaire est à jour', async () => {
+    let writes = 0;
+    const { a, b, known, result } = await pair((channel) => ({
+      ...channel,
+      write: (bytes) => (writes++, channel.write(bytes)),
+      read: () => (writes === 3 ? Promise.resolve(null) : channel.read()),
+    }));
+    expect(result).toMatchObject({ status: 'rejected', reason: { message: expect.stringContaining('pas confirmée') } });
+    expect(known.guest!.key).toBe(known.host!.key);
+    await expectSame(a, b);
+  });
+
+  it('échoue des deux côtés si l’un ne peut pas l’enregistrer', async () => {
+    const [a, b] = [await openPhone('a'), await openPhone('b')];
+    const run = await show(a, nodeTransport, undefined, () => Promise.reject(new Error('disque plein')));
+    await expect(scan(b, run.code).report).rejects.toMatchObject(failed);
+    await expect(run.report).rejects.toThrow('disque plein');
+  });
+});
+
+describe('pannes', () => {
   it('coupée n’importe où, chaque fusion est complète ou absente, et recommencer suffit', async () => {
     for (const budget of [0, 100, 300, 600, 1_000, 2_000, 4_000]) {
       const [a, b] = [await openPhone('a'), await openPhone('b')];
@@ -195,21 +249,6 @@ describe('pannes', () => {
     await expect(guest.report).rejects.toMatchObject(reason);
     await expect(run.report).rejects.toMatchObject(reason);
     expect(await journal(a)).toEqual([]);
-  });
-
-  it('réussit même si le dernier accusé se perd', async () => {
-    const [a, b] = [await openPhone('a'), await openPhone('b')];
-    await a.addFurniture(shelves('A'));
-    let writes = 0;
-    const deafAtTheEnd = (channel: ByteChannel): ByteChannel => ({
-      ...channel,
-      write: (bytes) => (writes++, channel.write(bytes)),
-      read: () => (writes === 3 ? Promise.resolve(null) : channel.read()),
-    });
-    const run = await show(a);
-    await Promise.all([run.report, scan(b, run.code, wrapped(deafAtTheEnd)).report]);
-    expect(writes).toBe(3);
-    await expectSame(a, b);
   });
 
   it('un téléphone muet ne fait pas attendre pour toujours', async () => {

@@ -11,18 +11,18 @@ import { Header, Screen } from '../components/Screen';
 import { SectionTitle, Txt } from '../components/Txt';
 import { boxTitle, furnitureSubtitle } from '../labels';
 import { run } from '../state/actions';
-import { useBack } from '../state/hooks';
+import { useBack, useFrozen } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
 import { useGo } from '../state/navigation';
 import { colors } from '../theme';
 
 export function DuplicatesScreen() {
-  const snapshot = useSnapshot();
   const inventory = useInventory();
   const router = useRouter();
   const { go } = useGo();
   const { bottom } = useSafeAreaInsets();
   const [openBoxId, setOpenBoxId] = useState<string | null>(null);
+  const snapshot = useFrozen(useSnapshot(), openBoxId !== null);
   useBack(openBoxId !== null, () => setOpenBoxId(null));
   const { furniture, boxes } = useMemo(() => findDuplicates(snapshot), [snapshot]);
   const nextNumber = Math.max(0, ...snapshot.boxes.map(({ number }) => number)) + 1;

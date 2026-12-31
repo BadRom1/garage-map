@@ -2,7 +2,7 @@ import { InventoryError, type Created, type FurnitureInput, type Inventory, type
 import { completeItem } from '../domain/item';
 import { cleanName, cleanText } from '../domain/names';
 import { MAX_BOX_NUMBER } from '../domain/places';
-import type { ChangeLine, Replica } from '../domain/replica';
+import type { Association, AssociationStore, ChangeLine, Replica } from '../domain/replica';
 import { checkEntity, checkRemovable, type Entities, type EntityKind } from '../domain/rules';
 import type { ItemKind, Place, ShelfPlace, Snapshot } from '../domain/types';
 import { fromBackup, toBackup } from './backup';
@@ -59,9 +59,14 @@ async function load(db: SqlDb): Promise<Snapshot> {
 const writeMeta = (db: SqlDb, key: string, value: string) =>
   db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [key, value]);
 
+const deleteMeta = (db: SqlDb, key: string) => db.run('DELETE FROM meta WHERE key = ?', [key]);
+
+const ASSOCIATION = 'association';
+
 /**
  * Une base copiée ou restaurée par Android change d’installation : elle prend un nouvel identifiant d’appareil.
  * Sinon deux téléphones écriraient sous le même, ou celui-ci reprendrait après des lignes qu’il a perdues, sans que la synchro les lui rende.
+ * Elle oublie aussi l’autre téléphone : cette clé n’a été donnée qu’à l’installation d’origine.
  */
 async function readDeviceId(db: SqlDb, { newId, phoneId }: InventoryDeps): Promise<string> {
   const rows = await db.all<{ key: string; value: string }>(`SELECT key, value FROM meta WHERE key IN ('device_id', 'phone_id')`);
@@ -69,6 +74,7 @@ async function readDeviceId(db: SqlDb, { newId, phoneId }: InventoryDeps): Promi
   const isCopy = !!phoneId && !!known.phone_id && known.phone_id !== phoneId;
   if (phoneId) await writeMeta(db, 'phone_id', phoneId);
   if (known.device_id && !isCopy) return known.device_id;
+  if (isCopy) await deleteMeta(db, ASSOCIATION);
   const deviceId = newId();
   await writeMeta(db, 'device_id', deviceId);
   return deviceId;
@@ -87,7 +93,7 @@ async function readLastBoxNumber(db: SqlDb): Promise<number> {
 type Change<K extends EntityKind> = { save?: Entities[K]; remove?: string };
 
 /** Une seule instance par base : l’inventaire en mémoire fait foi pour les vérifications. */
-export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inventory & Replica> {
+export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inventory & Replica & AssociationStore> {
   await migrate(db);
   const deviceId = await db.transaction(() => readDeviceId(db, deps));
 
@@ -238,6 +244,13 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
         generation++;
       });
     },
+
+    getAssociation: () =>
+      enqueue(async () => {
+        const [row] = await db.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [ASSOCIATION]);
+        return row ? (JSON.parse(row.value) as Association) : null;
+      }),
+    setAssociation: (association) => enqueue(() => (association ? writeMeta(db, ASSOCIATION, JSON.stringify(association)) : deleteMeta(db, ASSOCIATION))),
 
     getVersion: () => enqueue(() => readVersion(db)),
     getChangesSince: (known) => enqueue(async () => readChangesSince(db, checkVersion(known))),

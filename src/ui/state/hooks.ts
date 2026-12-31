@@ -17,6 +17,17 @@ export function useBack(active: boolean, onBack: () => void) {
   );
 }
 
+/**
+ * Garde la dernière valeur d’avant tant que `isFrozen`. Sous un formulaire ouvert, une fusion ne doit ni retirer la ligne qu’on modifie, ni la déplacer :
+ * l’enregistrement, lui, se fait sur l’inventaire à jour et dit si l’objet n’existe plus.
+ */
+export function useFrozen<T>(value: T, isFrozen: boolean): T {
+  const [kept, setKept] = useState(value);
+  if (isFrozen) return kept;
+  if (kept !== value) setKept(value);
+  return value;
+}
+
 export function useKeyboardOpen(): boolean {
   const [isOpen, setIsOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {

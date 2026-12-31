@@ -11,13 +11,17 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { openExpoDb } from '../storage/expoDb';
 import { openInventory } from '../storage/sqliteInventory';
-import { createAndroidTransport } from '../sync/androidTransport';
+import { androidDiscovery, createAndroidTransport } from '../sync/androidTransport';
+import { openAutoSync } from '../sync/autoSync';
+import { systemClock } from '../sync/clock';
 import { expoCrypto } from '../sync/expoCrypto';
 import { createSynchronizer } from '../sync/synchronizer';
+import { AutoSyncHost } from '../ui/components/AutoSyncHost';
 import { Button } from '../ui/components/Button';
 import { ToastHost } from '../ui/components/ToastHost';
 import { Txt } from '../ui/components/Txt';
-import { InventoryProvider } from '../ui/state/InventoryProvider';
+import { InventoryProvider, type Services } from '../ui/state/InventoryProvider';
+import { quiet, SCROLL_MS } from '../ui/state/quiet';
 import { colors } from '../ui/theme';
 
 export const unstable_settings = { anchor: '(tabs)' };
@@ -28,9 +32,23 @@ async function readPhoneId(): Promise<string | null> {
   return androidId ? `${androidId}:${(await getInstallationTimeAsync()).getTime()}` : null;
 }
 
-async function openServices() {
+async function openServices(): Promise<Services> {
   const inventory = await openInventory(await openExpoDb(), { newId: randomUUID, now: Date.now, phoneId: await readPhoneId() });
-  return { inventory, synchronizer: createSynchronizer(inventory, createAndroidTransport(), expoCrypto) };
+  const transport = createAndroidTransport();
+  const autoSync = await openAutoSync({
+    replica: {
+      ...inventory,
+      async merge(lines) {
+        if (lines.length) await quiet.wait();
+        return inventory.merge(lines);
+      },
+    },
+    transport,
+    discovery: androidDiscovery,
+    crypto: expoCrypto,
+    clock: systemClock,
+  });
+  return { inventory, autoSync, synchronizer: createSynchronizer(inventory, transport, expoCrypto, autoSync.associate) };
 }
 
 export default function RootLayout() {
@@ -38,11 +56,12 @@ export default function RootLayout() {
   // Sans ses polices, l'appli reste utilisable avec celle du système.
   if (!loaded && !error) return <View style={styles.cover} />;
   return (
-    <View style={styles.cover}>
+    <View style={styles.cover} onTouchStart={() => quiet.touch(true)} onTouchEnd={() => quiet.touch(false)} onTouchCancel={() => quiet.touch(false, SCROLL_MS)}>
       <StatusBar style="light" />
       <InventoryProvider open={openServices}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
         <ToastHost />
+        <AutoSyncHost />
       </InventoryProvider>
     </View>
   );

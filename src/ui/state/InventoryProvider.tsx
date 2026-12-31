@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Inventory } from '../../domain/inventory';
-import type { Synchronizer } from '../../domain/synchronizer';
+import type { AutoSync, AutoSyncStatus, Synchronizer } from '../../domain/synchronizer';
 import type { Snapshot } from '../../domain/types';
 import { Button } from '../components/Button';
 import { Txt } from '../components/Txt';
@@ -9,7 +9,7 @@ import { colors } from '../theme';
 import { errorText } from './actions';
 
 /** Ce que `src/app` fournit à l’interface. */
-export type Services = { inventory: Inventory; synchronizer: Synchronizer };
+export type Services = { inventory: Inventory; synchronizer: Synchronizer; autoSync: AutoSync };
 
 const ServicesContext = createContext<Services | null>(null);
 
@@ -61,6 +61,12 @@ function useServices(): Services {
 
 export const useInventory = (): Inventory => useServices().inventory;
 export const useSynchronizer = (): Synchronizer => useServices().synchronizer;
+export const useAutoSync = (): AutoSync => useServices().autoSync;
+
+export function useSyncStatus(): AutoSyncStatus {
+  const autoSync = useAutoSync();
+  return useSyncExternalStore(autoSync.subscribe, autoSync.getStatus);
+}
 
 export function useSnapshot(): Snapshot {
   const inventory = useInventory();

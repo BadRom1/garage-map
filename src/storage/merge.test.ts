@@ -3,12 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FurnitureInput, Inventory, InventoryErrorCode } from '../domain/inventory';
 import { InventoryError } from '../domain/inventory';
 import { findBox, findDuplicates, findFurniture } from '../domain/places';
-import type { ChangeLine, Replica } from '../domain/replica';
+import type { AssociationStore, ChangeLine, Replica } from '../domain/replica';
 import type { Place, Snapshot } from '../domain/types';
 import { openNodeDb } from './nodeDb';
 import { openInventory } from './sqliteInventory';
 
-type Phone = Inventory & Replica & { name: string; clock: { now: number }; db: ReturnType<typeof openNodeDb> };
+type Phone = Inventory & Replica & AssociationStore & { name: string; clock: { now: number }; db: ReturnType<typeof openNodeDb> };
 
 const opened: Phone[] = [];
 afterEach(() => opened.splice(0).forEach(({ db }) => db.close()));
@@ -344,6 +344,42 @@ describe('lignes reçues invalides', () => {
     const { a } = await pair();
     await refuses(a.getChangesSince({ b: '9' }), 'sync-invalid');
     await refuses(a.getChangesSince(null as never), 'sync-invalid');
+  });
+});
+
+describe('association avec l’autre téléphone', () => {
+  const association = { key: 'AB'.repeat(32), side: 'host' as const, syncedAt: 1_000 };
+  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId });
+
+  it('se retrouve à la réouverture, se remplace et s’oublie', async () => {
+    const a = await openPhone('a');
+    const first = await reopen(a, 'téléphone 1');
+    expect(await first.getAssociation()).toBeNull();
+    await first.setAssociation(association);
+    const second = await reopen(a, 'téléphone 1');
+    expect(await second.getAssociation()).toEqual(association);
+    await second.setAssociation({ ...association, side: 'guest' });
+    expect(await second.getAssociation()).toMatchObject({ side: 'guest' });
+    await second.setAssociation(null);
+    expect(await second.getAssociation()).toBeNull();
+  });
+
+  it('ne suit pas une base copiée ou restaurée', async () => {
+    const a = await openPhone('a');
+    await (await reopen(a, 'téléphone 1')).setAssociation(association);
+    expect(await (await reopen(a, 'téléphone 2')).getAssociation()).toBeNull();
+    expect(await (await reopen(a, 'téléphone 1')).getAssociation()).toBeNull();
+  });
+
+  it('reste hors du journal et de la sauvegarde, et survit à un import', async () => {
+    const a = await openPhone('a');
+    await a.addFurniture(shelves('A'));
+    await a.setAssociation(association);
+    const backup = await a.exportJson();
+    expect(backup).not.toContain(association.key);
+    expect(JSON.stringify(await journal(a))).not.toContain(association.key);
+    await a.importJson(backup);
+    expect(await a.getAssociation()).toEqual(association);
   });
 });
 
