@@ -1,4 +1,5 @@
 import { InventoryError } from './inventory';
+import { cleanText } from './names';
 import { findBox, findFurniture, isValidLetter, itemsInBox, MAX_SLOTS } from './places';
 import type { Box, Furniture, Item, Place, Snapshot } from './types';
 
@@ -8,7 +9,7 @@ export type EntityKind = keyof Entities;
 const slotWord = (furniture: Furniture) => (furniture.kind === 'drawers' ? 'de tiroir' : 'd’étagère');
 
 function checkName(name: string): void {
-  if (!name.trim()) throw new InventoryError('name-empty', 'Le nom ne peut pas être vide.');
+  if (!cleanText(name)) throw new InventoryError('name-empty', 'Le nom ne peut pas être vide.');
 }
 
 function checkPlace(snapshot: Snapshot, place: Place): void {
@@ -36,7 +37,7 @@ function checkFurniture(snapshot: Snapshot, furniture: Furniture): void {
   checkName(furniture.name);
   const { letter, slots } = furniture;
   if (!isValidLetter(letter)) {
-    throw new InventoryError('letter-invalid', 'Choisissez une lettre de A à Z, sauf M (confusion avec les filetages M6, M8…).');
+    throw new InventoryError('letter-invalid', 'Choisis une lettre de A à Z, sauf M (confusion avec les filetages M6, M8…).');
   }
   if (snapshot.furniture.some((other) => other.id !== furniture.id && other.letter === letter)) {
     throw new InventoryError('letter-taken', `La lettre ${letter} est déjà prise par un autre meuble.`);
@@ -45,7 +46,7 @@ function checkFurniture(snapshot: Snapshot, furniture: Furniture): void {
     throw new InventoryError('slot-invalid', `Un meuble a entre 1 et ${MAX_SLOTS} étagères ou tiroirs.`);
   }
   const used = lastUsedSlot(snapshot, furniture.id);
-  if (used > slots) throw new InventoryError('not-empty', `Videz d’abord ${letter}${used} : cet emplacement n’est pas vide.`);
+  if (used > slots) throw new InventoryError('not-empty', `Vide d’abord ${letter}${used} : cet emplacement n’est pas vide.`);
 }
 
 /** Lève une `InventoryError` si l’entité ne peut pas exister ainsi dans cet inventaire. */
@@ -58,9 +59,9 @@ export function checkEntity<K extends EntityKind>(snapshot: Snapshot, kind: K, e
 /** Lève une `InventoryError` si l’entité contient encore quelque chose. */
 export function checkRemovable(snapshot: Snapshot, kind: EntityKind, id: string): void {
   if (kind === 'furniture' && lastUsedSlot(snapshot, id) > 0) {
-    throw new InventoryError('not-empty', 'Ce meuble n’est pas vide : rangez d’abord son contenu ailleurs.');
+    throw new InventoryError('not-empty', 'Ce meuble n’est pas vide : range d’abord son contenu ailleurs.');
   }
   if (kind === 'box' && itemsInBox(snapshot, id).length > 0) {
-    throw new InventoryError('not-empty', 'Cette boîte n’est pas vide : rangez d’abord son contenu ailleurs.');
+    throw new InventoryError('not-empty', 'Cette boîte n’est pas vide : range d’abord son contenu ailleurs.');
   }
 }

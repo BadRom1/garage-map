@@ -1,17 +1,16 @@
 import type { Place } from '../../domain/types';
+import { EMPTY_DRAFT, type Draft } from './draft';
 import { createStore } from './store';
 
 type Session = {
   query: string;
-  draft: string;
-  /** null : on suit ce que l'appli a compris du nom. */
-  draftIsTool: boolean | null;
+  draft: Draft;
   addPlace: Place | null;
   addedIds: readonly string[];
   recentIds: readonly string[];
 };
 
-const empty: Session = { query: '', draft: '', draftIsTool: null, addPlace: null, addedIds: [], recentIds: [] };
+const empty: Session = { query: '', draft: EMPTY_DRAFT, addPlace: null, addedIds: [], recentIds: [] };
 
 /** Oublié à la fermeture de l'appli. */
 export const session = createStore<Session>(empty);

@@ -1,11 +1,12 @@
 import { useGlobalSearchParams, usePathname } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hideToast, hideToastOnNavigation, toasts, undoToast } from '../state/actions';
-import { useKeyboardTop } from '../state/hooks';
+import { useKeyboardOpen } from '../state/hooks';
 import { useStore } from '../state/store';
 import { colors, TAB_BAR_HEIGHT } from '../theme';
+import { toastSide } from '../toastSide';
 import { Button, IconButton } from './Button';
 import { Txt } from './Txt';
 
@@ -13,11 +14,11 @@ const VISIBLE_MS = 10_000;
 
 export function ToastHost() {
   const toast = useStore(toasts, (s) => s.current);
-  const { bottom } = useSafeAreaInsets();
-  const keyboardTop = useKeyboardTop();
-  const [height, setHeight] = useState(0);
+  const { top, bottom } = useSafeAreaInsets();
+  const pathname = usePathname();
+  const side = toastSide(pathname, useKeyboardOpen());
 
-  const screen = usePathname() + JSON.stringify(useGlobalSearchParams());
+  const screen = pathname + JSON.stringify(useGlobalSearchParams());
   useEffect(hideToastOnNavigation, [screen]);
 
   useEffect(() => {
@@ -38,9 +39,9 @@ export function ToastHost() {
   }, [toast]);
 
   return (
-    <View style={styles.host} pointerEvents="box-none" onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+    <View style={styles.host} pointerEvents="box-none">
       {toast && (
-        <View style={[styles.toast, { bottom: keyboardTop === null ? bottom + TAB_BAR_HEIGHT + 12 : Math.max(0, height - keyboardTop) + 12 }]}>
+        <View style={[styles.toast, side === 'top' ? { top: top + 6 } : { bottom: bottom + TAB_BAR_HEIGHT + 12 }]}>
           <Txt color={colors.white} style={styles.text}>
             {toast.text}
           </Txt>

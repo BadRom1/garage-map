@@ -1,54 +1,65 @@
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { FlatList, Keyboard, StyleSheet, View, type TextInput } from 'react-native';
+import { cleanName } from '../../domain/names';
 import { itemCode } from '../../domain/places';
 import { formatDimension, guess } from '../../domain/search';
 import { Button, Options } from '../components/Button';
 import { Field } from '../components/Field';
 import { Card, CodeTag, EmptyCard, PlaceRow } from '../components/Rows';
-import { Header, Screen } from '../components/Screen';
+import { Footer, Header, Screen } from '../components/Screen';
 import { TabBar } from '../components/TabBar';
 import { SectionTitle, Txt } from '../components/Txt';
-import { boxTitle, capital, furnitureSubtitle, resolvePlace } from '../labels';
+import { boxTitle, furnitureSubtitle, KINDS, resolvePlace } from '../labels';
 import { run } from '../state/actions';
+import { clearDraft, draftKind, editDraft, nextStep, restoreDraft } from '../state/draft';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
-import { useOpen } from '../state/navigation';
+import { useGo, useOpen } from '../state/navigation';
 import { session } from '../state/session';
 import { useStore } from '../state/store';
 import { colors } from '../theme';
-
-const KINDS = [
-  { value: true, label: 'Outil' },
-  { value: false, label: 'Consommable' },
-];
 
 export function AddScreen({ onBack }: { onBack?: () => void }) {
   const snapshot = useSnapshot();
   const inventory = useInventory();
   const router = useRouter();
   const open = useOpen();
-  const { draft, draftIsTool, addPlace, addedIds } = useStore(session, (s) => s);
+  const { go, isHere } = useGo();
+  const { draft, addPlace, addedIds } = useStore(session, (s) => s);
   const added = useMemo(() => addedIds.flatMap((id) => snapshot.items.find((item) => item.id === id) ?? []), [addedIds, snapshot]);
 
   const spot = addPlace && resolvePlace(snapshot, addPlace);
-  const name = capital(draft.trim());
+  const name = cleanName(draft.text);
   const understood = guess(name);
-  const isTool = draftIsTool ?? understood.isTool;
-  const choosePlace = () => router.push('/choisir');
+  const kind = draftKind(draft);
+  const [isKindAsked, setIsKindAsked] = useState(false);
+  const choosePlace = () => go(() => router.push('/choisir'));
+
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  /** Le champ garde le focus quand l'utilisateur ferme le clavier : focus() seul ne le rouvrirait pas. */
+  const keepTyping = () => {
+    if (input.current?.isFocused() && Keyboard.isVisible()) return;
+    input.current?.blur();
+    input.current?.focus();
+  };
 
   const save = () => {
-    if (!name) return;
-    if (!spot || !addPlace) return choosePlace();
+    const step = nextStep(draft, spot && addPlace);
+    if (step === 'place') return choosePlace();
+    if (step === 'kind') return setIsKindAsked(true);
+    if (step === 'nothing' || !spot || !addPlace || !kind) return;
     void run('add-item', async () => {
-      const { id, undo } = await inventory.addItem(name, isTool, addPlace);
-      session.set({ draft: '', draftIsTool: null, addedIds: [id, ...session.get().addedIds] });
+      const { id, undo } = await inventory.addItem(name, kind, addPlace);
+      const now = session.get();
+      session.set({ draft: clearDraft(now.draft, draft), addedIds: [id, ...now.addedIds] });
+      setIsKindAsked(false);
+      if (isHere()) keepTyping();
       return {
         text: `${name} : rangé en ${spot.where}`,
         undo,
         restore: () => {
           const now = session.get();
-          // Une saisie commencée depuis ne doit pas être écrasée.
-          session.set({ addedIds: now.addedIds.filter((x) => x !== id), ...(now.draft.trim() ? {} : { draft, draftIsTool }) });
+          session.set({ addedIds: now.addedIds.filter((x) => x !== id), draft: restoreDraft(now.draft, draft) });
         },
       };
     });
@@ -56,14 +67,14 @@ export function AddScreen({ onBack }: { onBack?: () => void }) {
 
   return (
     <Screen>
-      <Header title="Ajouter" sub="L’emplacement reste le même d’un ajout à l’autre" onBack={onBack} />
+      <Header title="Ajouter" onBack={onBack} />
       {snapshot.furniture.length === 0 ? (
         <View style={[styles.fill, styles.content]}>
           <EmptyCard
             title="Il faut d’abord un meuble"
             text="Chaque objet se range sur une étagère ou dans une boîte. Décris un premier meuble pour commencer."
             action="Ajouter un meuble"
-            onPress={() => router.push('/meuble/formulaire')}
+            onPress={() => go(() => router.push('/meuble/formulaire'))}
           />
         </View>
       ) : (
@@ -78,11 +89,10 @@ export function AddScreen({ onBack }: { onBack?: () => void }) {
               <Card style={styles.place}>
                 {spot ? (
                   <>
-                    <CodeTag code={spot.code} size={32} />
-                    <View style={styles.fill}>
-                      {spot.box && <Txt weight="bold">{boxTitle(spot.box)}</Txt>}
-                      <Txt size={15}>{furnitureSubtitle(spot.furniture)}</Txt>
-                    </View>
+                    <CodeTag code={spot.code} />
+                    <Txt size={15} numberOfLines={2} style={styles.fill}>
+                      {spot.box ? boxTitle(spot.box) : furnitureSubtitle(spot.furniture)}
+                    </Txt>
                     <Button label="Changer" variant="link" accessibilityLabel="Changer d’emplacement" onPress={choosePlace} />
                   </>
                 ) : (
@@ -93,17 +103,27 @@ export function AddScreen({ onBack }: { onBack?: () => void }) {
                 )}
               </Card>
               <Field
+                ref={input}
                 label="Écris-le comme tu le dirais"
                 placeholder="mèche béton 12x160"
-                value={draft}
-                onChangeText={(text) => session.set({ draft: text })}
+                value={draft.text}
+                onChangeText={(text) => {
+                  session.set({ draft: editDraft(session.get().draft, text) });
+                  setIsKindAsked(false);
+                }}
                 returnKeyType="done"
                 submitBehavior="submit"
                 onSubmitEditing={save}
-                style={styles.input}
               />
               {!!name && (
                 <>
+                  <View style={styles.kind}>
+                    <Txt size={15} weight="semibold" color={isKindAsked && !kind ? colors.danger : colors.ink} accessibilityLiveRegion="polite">
+                      {kind ? 'Type d’objet' : isKindAsked ? 'Choisis d’abord le type de cet objet' : 'Type d’objet, à choisir'}
+                    </Txt>
+                    <Options about="Type d’objet" options={KINDS} value={kind} onChange={(value) => session.set({ draft: { ...draft, kind: value } })} />
+                    {!understood.kind && <Txt size={15}>Fourniture : ce qu’on pose (vis, câble). Consommable : ce qui s’use ou se vide (lame, colle).</Txt>}
+                  </View>
                   <View style={styles.understood}>
                     <Txt weight="semibold">Compris par l’appli</Txt>
                     <View style={styles.chips}>
@@ -114,8 +134,6 @@ export function AddScreen({ onBack }: { onBack?: () => void }) {
                       ))}
                     </View>
                   </View>
-                  <Options about="Type d’objet" options={KINDS} value={isTool} onChange={(value) => session.set({ draftIsTool: value })} />
-                  <Button label={spot ? `Ranger en ${spot.where}` : 'Choisir où le ranger'} big onPress={save} />
                 </>
               )}
               {added.length > 0 && <SectionTitle>Ajoutés à l’instant</SectionTitle>}
@@ -126,6 +144,11 @@ export function AddScreen({ onBack }: { onBack?: () => void }) {
           )}
         />
       )}
+      {!!name && snapshot.furniture.length > 0 && (
+        <Footer>
+          <Button label={spot ? `Ranger en ${spot.where}` : 'Choisir où le ranger'} big onPress={save} />
+        </Footer>
+      )}
       {onBack && <TabBar active="ajouter" stacked />}
     </Screen>
   );
@@ -133,10 +156,10 @@ export function AddScreen({ onBack }: { onBack?: () => void }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { padding: 16, paddingBottom: 108 },
-  form: { gap: 16 },
-  place: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
-  input: { minHeight: 56, borderRadius: 14 },
+  content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 24 },
+  form: { gap: 10 },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 2, paddingHorizontal: 12 },
+  kind: { gap: 4 },
   understood: { gap: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 8, backgroundColor: colors.soft },

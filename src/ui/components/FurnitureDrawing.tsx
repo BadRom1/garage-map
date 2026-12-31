@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { shelfCode, shelfContents } from '../../domain/places';
 import type { Furniture, Item, Snapshot } from '../../domain/types';
@@ -10,12 +10,14 @@ type Props = {
   snapshot: Snapshot;
   furniture: Furniture;
   litSlot: number | null;
+  /** L'étagère allumée, pour la mesurer. */
+  litRef?: Ref<ComponentRef<typeof View>>;
   onPick: (slot: number) => void;
   /** Contenu déplié sous une étagère. */
   below?: (slot: number) => ReactNode;
 };
 
-export function FurnitureDrawing({ snapshot, furniture, litSlot, onPick, below }: Props) {
+export function FurnitureDrawing({ snapshot, furniture, litSlot, litRef, onPick, below }: Props) {
   return (
     <View style={styles.furniture}>
       {slotNumbers(furniture).map((slot) => {
@@ -25,14 +27,14 @@ export function FurnitureDrawing({ snapshot, furniture, litSlot, onPick, below }
         const count = boxes.length + loose.length;
         const lit = slot === litSlot;
         return (
-          <View key={slot} style={styles.slot}>
+          <View key={slot} ref={lit ? litRef : undefined} style={styles.slot}>
             <Pressable
               onPress={() => onPick(slot)}
               accessibilityRole="button"
               accessibilityState={{ selected: lit }}
               accessibilityLabel={`${code}, ${count ? plural(count, 'élément') : 'vide'}`}
               style={[styles.shelf, lit && styles.shelfLit]}>
-              <View style={[styles.tag, lit && styles.tagLit]}>
+              <View style={[styles.tag, furniture.slots > 9 && styles.wideTag, lit && styles.tagLit]}>
                 <Txt size={22} weight="condensed" style={styles.code}>
                   {code}
                 </Txt>
@@ -46,7 +48,7 @@ export function FurnitureDrawing({ snapshot, furniture, litSlot, onPick, below }
                   </View>
                 ))}
                 {loose.slice(0, MAX_DRAWN).map((item) => (
-                  <View key={item.id} style={item.isTool ? styles.tool : [styles.jar, jarLook(item)]} />
+                  <View key={item.id} style={item.kind === 'tool' ? styles.tool : [styles.jar, jarLook(item)]} />
                 ))}
               </View>
             </Pressable>
@@ -74,6 +76,7 @@ const styles = StyleSheet.create({
   shelf: { minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 8, paddingRight: 10, borderRadius: 3, borderBottomWidth: 5, borderBottomColor: '#1c2725', backgroundColor: '#5a6a67' },
   shelfLit: { borderBottomColor: '#e07a00', backgroundColor: '#ffe98a' },
   tag: { minWidth: 42, paddingHorizontal: 5, borderRadius: 4, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.line },
+  wideTag: { minWidth: 52 },
   tagLit: { borderColor: colors.ink, backgroundColor: colors.yellow },
   code: { textAlign: 'center' },
   things: { flex: 1, height: 40, overflow: 'hidden', flexDirection: 'row', alignItems: 'flex-end', gap: 5 },

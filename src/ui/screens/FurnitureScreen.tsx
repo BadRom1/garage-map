@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, FlatList, StyleSheet, View } from 'react-native';
 import type { Undo } from '../../domain/inventory';
 import { findFurniture, itemsInBox, shelfCode, shelfContents } from '../../domain/places';
 import type { Box, Item } from '../../domain/types';
@@ -13,14 +13,16 @@ import { FurnitureHeader, Header, Screen } from '../components/Screen';
 import { TabBar } from '../components/TabBar';
 import { Txt } from '../components/Txt';
 import { boxTitle, shelfPhrase, STOCKS } from '../labels';
+import { revealOffset } from '../reveal';
 import { run } from '../state/actions';
-import { useBack, useKeyboardShown } from '../state/hooks';
+import { useBack } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
-import { landing } from '../state/navigation';
+import { landing, useGo } from '../state/navigation';
 import { rememberItem, session } from '../state/session';
 import { colors } from '../theme';
 
 type Form = { kind: 'item'; id: string } | { kind: 'box'; id: string } | { kind: 'new-box'; name: string };
+const NEW_BOX = 'new-box';
 type Edges = { first: boolean; last: boolean };
 type Row = { key: string } & Edges & ({ type: 'box'; box: Box; count: number } | { type: 'box-empty' } | { type: 'item'; item: Item });
 
@@ -30,6 +32,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
   const snapshot = useSnapshot();
   const inventory = useInventory();
   const router = useRouter();
+  const { go } = useGo();
   const [pickedSlot, setPickedSlot] = useState(initialSlot);
   const [openItemId, setOpenItemId] = useState(initialItemId);
   const [form, setForm] = useState<Form | null>(null);
@@ -63,20 +66,41 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
     ];
   }, [snapshot, furnitureId, slot]);
 
-  // Le clavier réduit la liste : on ramène à l'écran le formulaire en cours de saisie.
-  useKeyboardShown(() => {
-    if (!form) return;
-    if (form.kind === 'new-box') return list.current?.scrollToEnd();
-    const index = rows.findIndex((row) => row.key === form.id);
-    if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: form.kind === 'item' ? 1 : 0 });
-  });
+  /** Ce qui doit rester visible : le formulaire ouvert, sinon l'objet pour lequel on est venu. */
+  const targetKey = !form ? initialItemId : form.kind === 'new-box' ? NEW_BOX : form.id;
+  const target = useRef<ComponentRef<typeof View>>(null);
+  const litShelf = useRef<ComponentRef<typeof View>>(null);
+  const isArriving = useRef(initialItemId !== null);
+  // La liste ne dessine d'abord que ses premières lignes : il lui faut aller jusqu'à l'objet visé.
+  const [firstRows] = useState(() => Math.max(10, rows.findIndex((row) => row.key === initialItemId) + 1));
+
+  const scrollTo = async (offset: number) => {
+    const isReduced = await AccessibilityInfo.isReduceMotionEnabled().catch(() => true);
+    list.current?.scrollToOffset({ offset, animated: !isReduced });
+  };
+
+  /** Appelée quand la liste ou son contenu change de taille : à l'arrivée, à l'ouverture d'un formulaire, puis du clavier. */
+  const reveal = async () => {
+    const content = list.current?.getNativeScrollRef();
+    if (!content || !target.current || !scroll.current.height || !(form || isArriving.current)) return;
+    const spanOf = (view: ComponentRef<typeof View>) =>
+      new Promise<{ top: number; bottom: number } | null>((resolve) =>
+        view.measureLayout(content, (_x, y, _width, height) => resolve({ top: y, bottom: y + height }), () => resolve(null)),
+      );
+    const [span, shelfSpan] = await Promise.all([spanOf(target.current), !form && litShelf.current ? spanOf(litShelf.current) : null]);
+    // Une autre étagère a pu être choisie pendant la mesure.
+    if (!span || !(form || isArriving.current)) return;
+    isArriving.current = false;
+    const offset = revealOffset(scroll.current, span, shelfSpan);
+    if (offset !== null) await scrollTo(offset);
+  };
 
   if (!furniture) {
     return (
       <Screen>
-        <Header title="Meuble introuvable" onBack={() => router.back()} />
+        <Header title="Meuble introuvable" onBack={() => go(() => router.back())} />
         <View style={styles.content}>
-          <EmptyCard title="Ce meuble n’existe plus" text="Il a été supprimé, ou l’inventaire a été remplacé." action="Voir le garage" onPress={() => router.dismissTo('/garage')} />
+          <EmptyCard title="Ce meuble n’existe plus" text="Il a été supprimé, ou l’inventaire a été remplacé." action="Voir le garage" onPress={() => go(() => router.dismissTo('/garage'))} />
         </View>
         <TabBar active="garage" stacked />
       </Screen>
@@ -87,13 +111,14 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
   const code = shelfCode(snapshot, shelf);
 
   const pickSlot = (next: number) => {
+    isArriving.current = false;
     setPickedSlot(next);
     setOpenItemId(null);
     setForm(null);
     // Sur un meuble haut, le contenu de l'étagère serait sinon sous le bas de l'écran.
     const { offset, height, titleY } = scroll.current;
     const wanted = titleY - height + 200;
-    if (height > 0 && offset < wanted) list.current?.scrollToOffset({ offset: wanted });
+    if (height > 0 && offset < wanted) void scrollTo(wanted);
   };
 
   const change = (key: string, text: string, write: () => Promise<Undo>, after?: () => void, restore?: () => void) =>
@@ -113,7 +138,11 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
   const renderRow = ({ item: row }: { item: Row }) => {
     const edge = [blockEdge(row.first, row.last), row.first && styles.block];
     if (row.type === 'box') {
-      return <View style={edge}>{renderBox(row.box, row.count)}</View>;
+      return (
+        <View ref={row.key === targetKey ? target : undefined} style={edge}>
+          {renderBox(row.box, row.count)}
+        </View>
+      );
     }
     if (row.type === 'box-empty') {
       return (
@@ -125,7 +154,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
     const { item } = row;
     const open = openItemId === item.id;
     return (
-      <View style={row.first && styles.block}>
+      <View ref={row.key === targetKey ? target : undefined} style={row.first && styles.block}>
         <ItemLine
           item={item}
           open={open}
@@ -140,12 +169,14 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
           onStock={(stock) => change(`stock:${item.id}`, `${item.name} : ${STOCKS.find((s) => s.value === stock)!.label.toLowerCase()}`, () => inventory.setStock(item.id, stock))}
           onOut={(isOut) => change(`out:${item.id}`, `${item.name} : ${isOut ? 'sorti' : 'à sa place'}`, () => inventory.setOut(item.id, isOut))}
           onMove={() => {
-            setForm(null);
-            router.push({ pathname: '/choisir', params: { objet: item.id } });
+            go(() => {
+              setForm(null);
+              router.push({ pathname: '/choisir', params: { objet: item.id } });
+            });
           }}
           onStartRename={() => setForm({ kind: 'item', id: item.id })}
           onCancelRename={() => setForm(null)}
-          onRename={(name) => change(`rename:${item.id}`, `${name} : modifié`, () => inventory.renameItem(item.id, name), () => setForm(null))}
+          onRename={(name, kind) => change(`rename:${item.id}`, `${name} : modifié`, () => inventory.renameItem(item.id, name, kind), () => setForm(null))}
           onRemove={() =>
             change(`remove:${item.id}`, `${item.name} : supprimé`, () => inventory.removeItem(item.id), () => setOpenItemId(null), () => setOpenItemId(item.id))
           }
@@ -169,8 +200,10 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
                 variant="link"
                 accessibilityLabel={`Déplacer la boîte ${box.number}`}
                 onPress={() => {
-                  setForm(null);
-                  router.push({ pathname: '/choisir', params: { boite: box.id } });
+                  go(() => {
+                    setForm(null);
+                    router.push({ pathname: '/choisir', params: { boite: box.id } });
+                  });
                 }}
               />
               <Button label="Modifier" variant="link" accessibilityLabel={`Modifier la boîte ${box.number}`} onPress={() => setForm({ kind: 'box', id: box.id })} />
@@ -205,7 +238,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
 
   return (
     <Screen>
-      <FurnitureHeader furniture={furniture} all={snapshot.furniture} onBack={() => router.back()} />
+      <FurnitureHeader furniture={furniture} all={snapshot.furniture} onBack={() => go(() => router.back())} />
       <FlatList
         ref={list}
         style={styles.fill}
@@ -213,6 +246,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
         keyboardShouldPersistTaps="handled"
         data={rows}
         extraData={[openItemId, form]}
+        initialNumToRender={firstRows}
         keyExtractor={(row) => row.key}
         renderItem={renderRow}
         onScroll={(e) => {
@@ -220,11 +254,12 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
         }}
         onLayout={(e) => {
           scroll.current.height = e.nativeEvent.layout.height;
+          void reveal();
         }}
-        onScrollToIndexFailed={() => {}}
+        onContentSizeChange={() => void reveal()}
         ListHeaderComponent={
           <View>
-            <FurnitureDrawing snapshot={snapshot} furniture={furniture} litSlot={slot} onPick={pickSlot} />
+            <FurnitureDrawing snapshot={snapshot} furniture={furniture} litSlot={slot} litRef={litShelf} onPick={pickSlot} />
             <View
               style={styles.shelfBar}
               onLayout={(e) => {
@@ -237,8 +272,10 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
                 label="Ajouter ici"
                 accessibilityLabel={`Ajouter ici, en ${code}`}
                 onPress={() => {
-                  session.set({ addPlace: shelf });
-                  router.push('/ajouter-ici');
+                  go(() => {
+                    session.set({ addPlace: shelf });
+                    router.push('/ajouter-ici');
+                  });
                 }}
               />
             </View>
@@ -252,7 +289,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
         ListFooterComponent={
           <View style={styles.footer}>
             {form?.kind === 'new-box' ? (
-              <Card>
+              <Card ref={target}>
                 <NameForm
                   label="Que contient la nouvelle boîte ?"
                   placeholder="Raccords de plomberie"
@@ -279,7 +316,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
               label="Modifier le meuble"
               variant="link"
               accessibilityLabel={`Modifier le meuble ${furniture.letter}`}
-              onPress={() => router.push({ pathname: '/meuble/formulaire', params: { id: furniture.id } })}
+              onPress={() => go(() => router.push({ pathname: '/meuble/formulaire', params: { id: furniture.id } }))}
             />
           </View>
         }

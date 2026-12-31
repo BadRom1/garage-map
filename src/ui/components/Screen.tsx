@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Furniture } from '../../domain/types';
 import { furnitureSubtitle } from '../labels';
+import { useKeyboardOpen } from '../state/hooks';
 import { colors } from '../theme';
 import { Button, IconButton } from './Button';
 import { Txt } from './Txt';
@@ -14,6 +15,16 @@ export function Screen({ children }: { children: ReactNode }) {
       {children}
     </KeyboardAvoidingView>
   );
+}
+
+/**
+ * Bouton principal d'un formulaire, sous la zone qui défile : il reste visible, juste au-dessus du clavier s'il est ouvert.
+ * `atBottom` : rien en dessous (pas de barre d'onglets), il faut alors laisser la place des boutons du téléphone.
+ */
+export function Footer({ children, atBottom }: { children: ReactNode; atBottom?: boolean }) {
+  const { bottom } = useSafeAreaInsets();
+  const isKeyboardOpen = useKeyboardOpen();
+  return <View style={[styles.footer, { paddingBottom: 8 + (atBottom && !isKeyboardOpen ? bottom : 0) }]}>{children}</View>;
 }
 
 type HeaderProps = {
@@ -90,6 +101,7 @@ export function ChoiceBanner({ name, cancelLabel, onCancel }: { name: string; ca
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  footer: { paddingTop: 8, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.background },
   header: { paddingHorizontal: 16, paddingBottom: 18, backgroundColor: colors.teal, gap: 14 },
   compact: { paddingLeft: 6, paddingBottom: 14 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4 },

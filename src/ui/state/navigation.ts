@@ -1,7 +1,8 @@
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import type { Item, ShelfPlace, Snapshot } from '../../domain/types';
 import { resolvePlace } from '../labels';
+import { createGate } from './gate';
 import { rememberItem } from './session';
 
 /**
@@ -11,31 +12,58 @@ import { rememberItem } from './session';
 export const landing: { current: string | null } = { current: null };
 let nextLanding = 1;
 
+/** Le routeur ne change d'écran qu'un instant après l'appui : un second appui arriverait encore sur l'ancien. */
+const NAVIGATION_MS = 400;
+const isPressAccepted = createGate(NAVIGATION_MS);
+
+/** À utiliser pour tout appui qui change d'écran. */
+export function useGo() {
+  const navigation = useNavigation();
+  return useMemo(
+    () => ({
+      go: (navigate: () => void) => {
+        if (isPressAccepted(navigation.isFocused())) navigate();
+      },
+      /** Après une écriture : l'utilisateur a pu quitter l'écran entre-temps. */
+      isHere: () => navigation.isFocused(),
+    }),
+    [navigation],
+  );
+}
+
+export const shelfHref = (place: ShelfPlace, itemId?: string, token?: string) => ({
+  pathname: '/meuble/[id]' as const,
+  params: { id: place.furnitureId, etagere: String(place.slot), ...(itemId && { objet: itemId }), ...(token && { jeton: token }) },
+});
+
 export function useOpen() {
   const router = useRouter();
-  return useMemo(() => {
-    const shelf = (place: ShelfPlace, itemId?: string, token?: string) =>
-      router.push({
-        pathname: '/meuble/[id]',
-        params: { id: place.furnitureId, etagere: String(place.slot), ...(itemId && { objet: itemId }), ...(token && { jeton: token }) },
-      });
-    return {
-      shelf,
+  const { go } = useGo();
+  return useMemo(
+    () => ({
+      shelf: (place: ShelfPlace) => go(() => router.push(shelfHref(place))),
       item(snapshot: Snapshot, item: Item) {
         const spot = resolvePlace(snapshot, item.place);
         if (!spot) return;
-        rememberItem(item.id);
-        shelf(spot.shelf, item.id);
+        go(() => {
+          rememberItem(item.id);
+          router.push(shelfHref(spot.shelf, item.id));
+        });
       },
-      newLanding() {
-        const token = String(nextLanding++);
-        return {
-          token,
-          leave: () => {
-            if (landing.current === token) router.back();
-          },
-        };
+    }),
+    [router, go],
+  );
+}
+
+export function useLanding() {
+  const router = useRouter();
+  return () => {
+    const token = String(nextLanding++);
+    return {
+      token,
+      leave: () => {
+        if (landing.current === token) router.back();
       },
     };
-  }, [router]);
+  };
 }

@@ -1,4 +1,4 @@
-import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot, Stock } from './types';
+import type { Furniture, ItemKind, Place, ShelfPlace, Snapshot, Stock } from './types';
 
 export type Undo = () => Promise<void>;
 export type Created = { id: string; undo: Undo };
@@ -25,8 +25,11 @@ export interface Inventory {
   removeBox(id: string): Promise<Undo>;
 
   /** Catégorie, dimensions et fractions sont déduites du nom. */
-  addItem(name: string, isTool: boolean, place: Place): Promise<Created>;
-  renameItem(id: string, name: string): Promise<Undo>;
+  addItem(name: string, kind: ItemKind, place: Place): Promise<Created>;
+  /** Avec `kind`, nom et type changent en une seule écriture, donc une seule annulation. */
+  renameItem(id: string, name: string, kind?: ItemKind): Promise<Undo>;
+  /** Devenir un outil efface l’état de stock ; cesser de l’être remet l’objet à sa place. */
+  setKind(id: string, kind: ItemKind): Promise<Undo>;
   setStock(id: string, stock: Stock): Promise<Undo>;
   setOut(id: string, isOut: boolean): Promise<Undo>;
   moveItem(id: string, place: Place): Promise<Undo>;

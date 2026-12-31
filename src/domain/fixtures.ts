@@ -1,3 +1,4 @@
+import { completeItem } from './item';
 import { guess } from './parse';
 import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot, Stock } from './types';
 
@@ -34,8 +35,7 @@ const ITEMS: readonly (readonly [name: string, at: string | number, stock?: Stoc
 const shelf = (code: string): ShelfPlace => ({ furnitureId: `f-${code[0]}`, slot: Number(code.slice(1)) });
 
 export function makeItem(id: string, name: string, place: Place, stock: Stock = 'ok'): Item {
-  const { category, isTool, dimensions, fractions } = guess(name);
-  return { id, name, category, isTool, dimensions, fractions, stock, isOut: false, place };
+  return completeItem({ id, name, kind: guess(name).kind ?? 'consumable', stock, isOut: false, place });
 }
 
 const furniture: Furniture[] = FURNITURE.map(([letter, name, zone, slots], index) => ({

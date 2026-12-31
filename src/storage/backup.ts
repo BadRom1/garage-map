@@ -1,13 +1,21 @@
-import { isCategoryKey } from '../domain/categories';
 import { InventoryError } from '../domain/inventory';
+import { completeItem } from '../domain/item';
+import { cleanName, cleanText } from '../domain/names';
 import { checkEntity } from '../domain/rules';
-import type { Box, Dimension, Furniture, Item, Place, ShelfPlace, Snapshot } from '../domain/types';
+import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot } from '../domain/types';
 
 const APP = 'garage-map';
 const VERSION = 1;
 
-export const toBackup = (snapshot: Snapshot, now: number): string =>
-  JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date(now).toISOString(), ...snapshot }, null, 2);
+/** `lastBoxNumber` : le plus grand numéro de boîte jamais attribué, boîtes supprimées comprises. */
+export type Backup = { snapshot: Snapshot; lastBoxNumber: number };
+
+/** Catégorie, dimensions et fractions n’y sont pas : la lecture les déduit du nom. */
+export function toBackup({ snapshot, lastBoxNumber }: Backup, now: number): string {
+  const { furniture, boxes } = snapshot;
+  const items = snapshot.items.map(({ category, dimensions, fractions, ...facts }) => facts);
+  return JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date(now).toISOString(), lastBoxNumber, furniture, boxes, items }, null, 2);
+}
 
 const invalid = (reason: string) => new InventoryError('backup-invalid', `Sauvegarde illisible : ${reason}`);
 
@@ -28,11 +36,9 @@ function reader(value: unknown, label: string) {
     id: (key: string) => read<string>(key, (v) => typeof v === 'string' && v !== ''),
     flag: (key: string) => read<boolean>(key, (v) => typeof v === 'boolean'),
     number: (key: string) => read<number>(key, Number.isFinite),
-    positive: (key: string) => read<number>(key, (v) => Number.isFinite(v) && (v as number) > 0),
-    count: (key: string) => read<number>(key, (v) => Number.isSafeInteger(v) && (v as number) > 0),
+    count: (key: string, min = 1) => read<number>(key, (v) => Number.isSafeInteger(v) && (v as number) >= min),
     list: (key: string) => read<unknown[]>(key, Array.isArray),
     oneOf: <T extends string>(key: string, values: readonly T[]) => read<T>(key, (v) => values.includes(v as T)),
-    matching: <T>(key: string, isValid: (value: unknown) => boolean) => read<T>(key, isValid),
   };
 }
 
@@ -53,8 +59,8 @@ function readFurniture(value: unknown, index: number): Furniture {
   return {
     id: fields.id('id'),
     letter: fields.text('letter'),
-    name: fields.text('name'),
-    zone: fields.text('zone'),
+    name: cleanName(fields.text('name')),
+    zone: cleanText(fields.text('zone')),
     kind: fields.oneOf('kind', ['shelves', 'drawers']),
     slots: fields.count('slots'),
     position: fields.number('position'),
@@ -64,26 +70,20 @@ function readFurniture(value: unknown, index: number): Furniture {
 function readBox(value: unknown, index: number): Box {
   const label = `boîte n° ${index + 1}`;
   const fields = reader(value, label);
-  return { id: fields.id('id'), number: fields.count('number'), name: fields.text('name'), place: readShelf(fields.raw('place'), label) };
+  return { id: fields.id('id'), number: fields.count('number'), name: cleanName(fields.text('name')), place: readShelf(fields.raw('place'), label) };
 }
 
 function readItem(value: unknown, index: number): Item {
   const label = `objet n° ${index + 1}`;
   const fields = reader(value, label);
-  return {
+  return completeItem({
     id: fields.id('id'),
-    name: fields.text('name'),
-    category: fields.matching<string>('category', isCategoryKey),
-    dimensions: fields.list('dimensions').map((entry): Dimension => {
-      const dimension = reader(entry, `${label}, dimension`);
-      return { value: dimension.positive('value'), unit: dimension.oneOf('unit', ['mm', 'cm', 'm', 'M']) };
-    }),
-    fractions: fields.matching<string[]>('fractions', (v) => Array.isArray(v) && v.every((entry) => typeof entry === 'string')),
-    isTool: fields.flag('isTool'),
+    name: cleanName(fields.text('name')),
+    kind: fields.oneOf('kind', ['tool', 'supply', 'consumable']),
     stock: fields.oneOf('stock', ['ok', 'low', 'out']),
     isOut: fields.flag('isOut'),
     place: readPlace(fields.raw('place'), label),
-  };
+  });
 }
 
 function checkUnique(values: readonly (string | number)[], what: string): void {
@@ -95,7 +95,7 @@ function checkUnique(values: readonly (string | number)[], what: string): void {
 }
 
 /** Lit et vérifie une sauvegarde entière, sans rien modifier. */
-export function fromBackup(json: string): Snapshot {
+export function fromBackup(json: string): Backup {
   let content: unknown;
   try {
     content = JSON.parse(json.replace(/^\uFEFF/, ''));
@@ -105,8 +105,9 @@ export function fromBackup(json: string): Snapshot {
   const file = reader(content, 'le fichier');
   if (file.raw('app') !== APP) throw invalid('ce fichier ne vient pas de Garage Map.');
   const version = file.count('version');
-  if (version > VERSION) throw invalid('elle vient d’une version plus récente de l’appli. Mettez l’appli à jour.');
+  if (version > VERSION) throw invalid('elle vient d’une version plus récente de l’appli. Mets l’appli à jour.');
 
+  const lastBoxNumber = file.count('lastBoxNumber', 0);
   const snapshot: Snapshot = {
     furniture: file.list('furniture').map(readFurniture),
     boxes: file.list('boxes').map(readBox),
@@ -124,5 +125,5 @@ export function fromBackup(json: string): Snapshot {
   } catch (error) {
     throw error instanceof InventoryError ? invalid(error.message) : error;
   }
-  return snapshot;
+  return { snapshot, lastBoxNumber };
 }

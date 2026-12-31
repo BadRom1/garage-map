@@ -1,7 +1,7 @@
 import { categoryOf } from './categories';
 import { formatDimension, isNear, parseText, tokenize, type ParsedText, type Quantity } from './parse';
-import { boxOf, isSamePlace, itemCode, shelfCode, shelfOf } from './places';
-import type { Box, Dimension, Furniture, Item, ShelfPlace, Snapshot } from './types';
+import { boxOf, isSamePlace, itemCode, itemsInBox, shelfCode, shelfContents, shelfOf } from './places';
+import type { Box, Dimension, Furniture, Item, ItemKind, ShelfPlace, Snapshot } from './types';
 
 export { formatDimension, guess, type Guess } from './parse';
 
@@ -22,6 +22,16 @@ const SYNONYMS = Object.entries({
   electrique: ['electricite'],
   wago: ['domino'],
 });
+
+/** Ces mots désignent un type d’objet, quel que soit le nom des objets. */
+const KIND_WORDS = new Map<string, ItemKind>([
+  ['outil', 'tool'],
+  ['outils', 'tool'],
+  ['fourniture', 'supply'],
+  ['fournitures', 'supply'],
+  ['consommable', 'consumable'],
+  ['consommables', 'consumable'],
+]);
 
 const MILLIMETERS = { mm: 1, cm: 10, m: 1000 };
 
@@ -63,7 +73,10 @@ function matchesItem(item: Item, query: ParsedText): boolean {
       (number) =>
         item.dimensions.some((dimension) => isSameSize(dimension, number)) ||
         (number.unit === null && tokens.includes(String(number.value))),
-    ) && query.words.every((word) => hasWord(word, tokens))
+    ) && query.words.every((word) => {
+      const kind = KIND_WORDS.get(word);
+      return kind ? item.kind === kind || hasWord(word, tokenize(item.name)) : hasWord(word, tokens);
+    })
   );
 }
 
@@ -98,7 +111,7 @@ export function search(snapshot: Snapshot, query: string): SearchResult {
     type: 'box',
     box,
     code: shelfCode(snapshot, box.place),
-    itemCount: snapshot.items.filter(({ place }) => 'boxId' in place && place.boxId === box.id).length,
+    itemCount: itemsInBox(snapshot, box.id).length,
   });
 
   const shelf = findShelf(snapshot, query);
@@ -107,7 +120,7 @@ export function search(snapshot: Snapshot, query: string): SearchResult {
       const place = shelfOf(snapshot, item);
       return place !== null && isSamePlace(place, shelf.place);
     });
-    const boxes = snapshot.boxes.filter((box) => isSamePlace(box.place, shelf.place));
+    const { boxes } = shelfContents(snapshot, shelf.place);
     const groups: SearchGroup[] = [{ title: `Emplacement ${shelf.code}`, hits: [shelf] }];
     if (items.length) groups.push({ title: 'Rangé ici', hits: items.map(toItemHit) });
     if (boxes.length) groups.push({ title: 'Boîtes', hits: boxes.map(toBoxHit) });

@@ -5,7 +5,7 @@ import type { SqlValue } from './db';
 export type Row = Record<string, SqlValue>;
 
 type Mapping<T> = {
-  /** Champs journalisés. `place` n’en fait qu’un, pour qu’une fusion ne mélange jamais deux emplacements. */
+  /** Champs journalisés ; ceux qui découlent du nom n’y sont pas. `place` n’en fait qu’un, pour qu’une fusion ne mélange jamais deux emplacements. */
   fields: readonly (keyof T & string)[];
   columns: readonly string[];
   order: string;
@@ -44,16 +44,16 @@ export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
     fromRow: (row) => ({ id: row.id as string, number: row.number as number, name: row.name as string, place: shelfFromRow(row) }),
   },
   item: {
-    fields: ['name', 'category', 'dimensions', 'fractions', 'isTool', 'stock', 'isOut', 'place'],
-    columns: ['id', 'name', 'category', 'dimensions', 'fractions', 'is_tool', 'stock', 'is_out', 'furniture_id', 'slot', 'box_id'],
+    fields: ['name', 'kind', 'stock', 'isOut', 'place'],
+    columns: ['id', 'name', 'category', 'dimensions', 'fractions', 'kind', 'stock', 'is_out', 'furniture_id', 'slot', 'box_id'],
     order: 'seq',
-    toRow: ({ id, name, category, dimensions, fractions, isTool, stock, isOut, place }) => ({
+    toRow: ({ id, name, category, dimensions, fractions, kind, stock, isOut, place }) => ({
       id,
       name,
       category,
       dimensions: JSON.stringify(dimensions),
       fractions: JSON.stringify(fractions),
-      is_tool: Number(isTool),
+      kind,
       stock,
       is_out: Number(isOut),
       ...placeToRow(place),
@@ -64,7 +64,7 @@ export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
       category: row.category as string,
       dimensions: JSON.parse(row.dimensions as string),
       fractions: JSON.parse(row.fractions as string),
-      isTool: row.is_tool === 1,
+      kind: row.kind as Entities['item']['kind'],
       stock: row.stock as Entities['item']['stock'],
       isOut: row.is_out === 1,
       place: row.box_id === null ? shelfFromRow(row) : { boxId: row.box_id as string },

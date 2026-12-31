@@ -7,6 +7,8 @@ import { ripple } from './Button';
 import { SectionTitle, Txt } from './Txt';
 
 const GAP = 8;
+/** Au-delà, un meuble de 40 étagères occuperait tout l'écran : ses lignes s'affinent. */
+const MAX_BARS_HEIGHT = 160;
 const slotKey = (furnitureId: string, slot: number) => `${furnitureId}:${slot}`;
 
 export function FurnitureGrid({ snapshot, onOpen }: { snapshot: Snapshot; onOpen: (furniture: Furniture) => void }) {
@@ -28,6 +30,7 @@ export function FurnitureGrid({ snapshot, onOpen }: { snapshot: Snapshot; onOpen
           <View style={styles.wall}>
             {furniture.map((f) => {
               const slots = slotNumbers(f).map((n) => filled.has(slotKey(f.id, n)));
+              const step = Math.min(9, MAX_BARS_HEIGHT / f.slots);
               return (
                 <Pressable
                   key={f.id}
@@ -39,9 +42,9 @@ export function FurnitureGrid({ snapshot, onOpen }: { snapshot: Snapshot; onOpen
                   <Txt size={28} weight="condensed" color={colors.white}>
                     {f.letter}
                   </Txt>
-                  <View style={styles.bars}>
+                  <View style={{ gap: step * 0.4 }}>
                     {slots.map((isFilled, i) => (
-                      <View key={i} style={[styles.bar, isFilled && styles.filled]} />
+                      <View key={i} style={[styles.bar, { height: step * 0.6 }, isFilled && styles.filled]} />
                     ))}
                   </View>
                 </Pressable>
@@ -61,7 +64,6 @@ const styles = StyleSheet.create({
   zones: { gap: 20 },
   wall: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: GAP, paddingBottom: 8, borderBottomWidth: 6, borderBottomColor: colors.floor },
   cell: { gap: 6, padding: 8, borderTopLeftRadius: 8, borderTopRightRadius: 8, borderBottomLeftRadius: 2, borderBottomRightRadius: 2, backgroundColor: colors.teal, overflow: 'hidden' },
-  bars: { gap: 4 },
-  bar: { height: 5, borderRadius: 1, backgroundColor: colors.tealBar },
+  bar: { borderRadius: 1, backgroundColor: colors.tealBar },
   filled: { backgroundColor: colors.yellow },
 });

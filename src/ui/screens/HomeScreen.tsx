@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useDeferredValue, useMemo } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
-import { itemCode, shoppingList } from '../../domain/places';
+import { boxOf, itemCode, shoppingList } from '../../domain/places';
 import { search, type SearchHit, type SearchResult } from '../../domain/search';
 import type { Item, Snapshot } from '../../domain/types';
 import { Button, IconButton, ripple } from '../components/Button';
@@ -12,7 +12,7 @@ import { SectionTitle, Txt } from '../components/Txt';
 import { boxTitle, furnitureSubtitle, itemStatus, plural } from '../labels';
 import { useBack } from '../state/hooks';
 import { useSnapshot } from '../state/InventoryProvider';
-import { useOpen } from '../state/navigation';
+import { useGo, useOpen } from '../state/navigation';
 import { session } from '../state/session';
 import { useStore } from '../state/store';
 import { colors, fonts } from '../theme';
@@ -65,6 +65,7 @@ export function HomeScreen() {
 function Results({ snapshot, query }: { snapshot: Snapshot; query: string }) {
   const router = useRouter();
   const open = useOpen();
+  const { go } = useGo();
   const deferred = useDeferredValue(query);
   const result = useMemo(() => search(snapshot, deferred), [snapshot, deferred]);
   const sections = useMemo(() => result.groups.map(({ title, hits }) => ({ title, data: hits })), [result]);
@@ -106,8 +107,10 @@ function Results({ snapshot, query }: { snapshot: Snapshot; query: string }) {
             big
             style={styles.addFromQuery}
             onPress={() => {
-              session.set({ draft: query.trim(), draftIsTool: null });
-              router.navigate('/ajouter');
+              go(() => {
+                session.set({ draft: { text: query.trim(), kind: null } });
+                router.navigate('/ajouter');
+              });
             }}
           />
         ) : undefined
@@ -119,6 +122,7 @@ function Results({ snapshot, query }: { snapshot: Snapshot; query: string }) {
 function Idle({ snapshot }: { snapshot: Snapshot }) {
   const router = useRouter();
   const open = useOpen();
+  const { go } = useGo();
   const recentIds = useStore(session, (s) => s.recentIds);
   const recents = recentIds.flatMap((id) => snapshot.items.find((item) => item.id === id) ?? []);
   const shopping = useMemo(() => shoppingList(snapshot), [snapshot]);
@@ -129,13 +133,13 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
       {snapshot.furniture.length === 0 ? (
         <EmptyCard
           title="Ton garage est vide"
-          text="Commence par décrire un meuble : sa lettre, son mur et son nombre d’étagères. Tu pourras ensuite y ranger tes outils et tes consommables."
+          text="Commence par décrire un meuble : sa lettre, son mur et son nombre d’étagères. Tu pourras ensuite y ranger tes outils, tes fournitures et tes consommables."
           action="Ajouter un meuble"
-          onPress={() => router.push('/meuble/formulaire')}
+          onPress={() => go(() => router.push('/meuble/formulaire'))}
         />
       ) : (
         snapshot.items.length === 0 && (
-          <EmptyCard title="Rien d’inventorié pour l’instant" text="Ajoute un premier objet, tu le retrouveras ici en tapant son nom." action="Ajouter un objet" onPress={() => router.navigate('/ajouter')} />
+          <EmptyCard title="Rien d’inventorié pour l’instant" text="Ajoute un premier objet, tu le retrouveras ici en tapant son nom." action="Ajouter un objet" onPress={() => go(() => router.navigate('/ajouter'))} />
         )
       )}
       {recents.length > 0 && (
@@ -145,7 +149,7 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
             <PlaceRow
               key={item.id}
               name={item.name}
-              sub={itemSub(item, snapshot.boxes.find((b) => 'boxId' in item.place && b.id === item.place.boxId)?.number)}
+              sub={itemSub(item, boxOf(snapshot, item)?.number)}
               code={itemCode(snapshot, item)}
               onPress={() => open.item(snapshot, item)}
               first={i === 0}
@@ -155,7 +159,7 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
         </View>
       )}
       {toBuy > 0 && (
-        <Pressable onPress={() => router.navigate('/racheter')} accessibilityRole="button" accessibilityLabel={`${toBuy} à prévoir au prochain passage au magasin`} android_ripple={ripple} style={styles.shopping}>
+        <Pressable onPress={() => go(() => router.navigate('/racheter'))} accessibilityRole="button" accessibilityLabel={`${toBuy} à prévoir au prochain passage au magasin`} android_ripple={ripple} style={styles.shopping}>
           <Txt size={34} weight="condensed" color={colors.yellow}>
             {toBuy}
           </Txt>
