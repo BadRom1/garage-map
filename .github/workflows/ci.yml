@@ -27,6 +27,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  # APK d'essai, signé avec la clé de debug publique du modèle Expo : ne pas le publier.
   apk:
     needs: test
     runs-on: ubuntu-latest
@@ -52,18 +53,3 @@ jobs:
           name: garage-map-apk
           path: garage-map.apk
           if-no-files-found: error
-
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: apk
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: garage-map-apk
-      - run: gh release create "build-$GITHUB_RUN_NUMBER" garage-map.apk --prerelease --target "$GITHUB_SHA" --title "Garage Map, version d'essai $GITHUB_RUN_NUMBER" --notes "APK Android (arm64), compilé automatiquement."
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
