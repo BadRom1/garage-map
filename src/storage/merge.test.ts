@@ -288,6 +288,21 @@ describe('annulations après une fusion', () => {
   });
 });
 
+describe('formulaire de meuble ouvert pendant une fusion', () => {
+  it('n’enregistre que les champs modifiés ici', async () => {
+    const { a, b, furnitureId } = await pair();
+    b.clock.now = 2_000;
+    await b.updateFurniture(furnitureId, { name: 'Établi', slots: 9 });
+    await settle(a, b);
+    a.clock.now = 3_000;
+    const undo = await a.updateFurniture(furnitureId, { zone: ' Mur de gauche ' });
+    await settle(a, b);
+    for (const phone of [a, b]) expect(findFurniture(phone.getSnapshot(), furnitureId)).toMatchObject({ letter: 'A', name: 'Établi', slots: 9, zone: 'Mur de gauche' });
+    await undo();
+    expect(findFurniture(a.getSnapshot(), furnitureId)).toMatchObject({ name: 'Établi', zone: 'Mur du fond' });
+  });
+});
+
 describe('lignes reçues invalides', () => {
   const good: ChangeLine = { clock: '000000000009000.000000', deviceId: 'z', entity: 'item', entityId: 'a3', field: 'stock', value: '"low"' };
   it.each<[string, unknown]>([
@@ -329,6 +344,57 @@ describe('lignes reçues invalides', () => {
     const { a } = await pair();
     await refuses(a.getChangesSince({ b: '9' }), 'sync-invalid');
     await refuses(a.getChangesSince(null as never), 'sync-invalid');
+  });
+});
+
+describe('base copiée sur un autre téléphone', () => {
+  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId });
+  const devices = async (replica: Replica) => Object.keys(await replica.getVersion());
+
+  it('prend un nouvel identifiant d’appareil, et garde le journal', async () => {
+    const a = await openPhone('a');
+    await reopen(a, 'téléphone 1');
+    const { id } = await a.addFurniture(shelves('A'));
+    const before = await journal(a);
+    const known = await devices(a);
+
+    const same = await reopen(a, 'téléphone 1');
+    await same.updateFurniture(id, { name: 'Armoire' });
+    expect(await devices(same)).toEqual(known);
+
+    const copy = await reopen(a, 'téléphone 2');
+    expect(copy.getSnapshot()).toEqual(same.getSnapshot());
+    expect(await copy.getChangesSince({})).toEqual(expect.arrayContaining(before));
+    await copy.updateFurniture(id, { name: 'Établi' });
+    expect(await devices(copy)).toEqual([...known, 'neuf-téléphone 2'].sort());
+
+    // Le changement n’a lieu qu’une fois.
+    const again = await reopen(a, 'téléphone 2');
+    await again.updateFurniture(id, { name: 'Bureau' });
+    expect(await devices(again)).toHaveLength(2);
+  });
+
+  it('une base revenue en arrière récupère ses propres changements oubliés', async () => {
+    const { a, b, itemId } = await pair();
+    await reopen(a, 'installation 1');
+    a.db.exec('CREATE TABLE copie AS SELECT * FROM change; CREATE TABLE objets AS SELECT * FROM item');
+    await a.setStock(itemId, 'out');
+    await settle(a, b);
+    // Désinstallée puis réinstallée : Android remet la copie d’avant ce changement.
+    a.db.exec('DELETE FROM change; INSERT INTO change SELECT * FROM copie; DELETE FROM item; INSERT INTO item SELECT * FROM objets');
+    const restored = { ...a, ...(await reopen(a, 'installation 2')) };
+    await restored.renameItem(itemId, 'Colle à bois');
+    await settle(restored, b);
+    for (const phone of [restored, b]) expect(item(phone, itemId)).toMatchObject({ name: 'Colle à bois', stock: 'out' });
+  });
+
+  it('sans identifiant de téléphone lisible, rien ne change', async () => {
+    const a = await openPhone('a');
+    await a.addFurniture(shelves('A'));
+    await reopen(a, 'téléphone 1');
+    const unknown = await reopen(a, null);
+    await unknown.addFurniture(shelves('B'));
+    expect(await devices(unknown)).toHaveLength(1);
   });
 });
 

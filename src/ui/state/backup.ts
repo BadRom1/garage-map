@@ -36,7 +36,7 @@ function confirmReplace(inventory: Inventory, fileName: string): Promise<boolean
   return new Promise((resolve) => {
     Alert.alert(
       'Remplacer tout l’inventaire ?',
-      `Le contenu actuel (${current}) sera effacé et remplacé par « ${fileName} ». Tu ne pourras pas annuler.`,
+      `Le contenu actuel (${current}) sera effacé et remplacé par « ${fileName} ». À la prochaine synchro, l’autre téléphone reviendra lui aussi à cette sauvegarde. Tu ne pourras pas annuler.`,
       [
         { text: 'Garder l’actuel', style: 'cancel', onPress: () => resolve(false) },
         { text: 'Tout remplacer', style: 'destructive', onPress: () => resolve(true) },

@@ -12,8 +12,8 @@ export interface Inventory {
   subscribe(listener: () => void): () => void;
 
   addFurniture(input: FurnitureInput): Promise<Created>;
-  /** Refuse de réduire `slots` si une étagère supprimée n'est pas vide. */
-  updateFurniture(id: string, input: FurnitureInput): Promise<Undo>;
+  /** Seulement les champs donnés. Refuse de réduire `slots` si une étagère supprimée n'est pas vide. */
+  updateFurniture(id: string, input: Partial<FurnitureInput>): Promise<Undo>;
   /** Refuse si le meuble contient encore quelque chose. */
   removeFurniture(id: string): Promise<Undo>;
 
@@ -53,7 +53,8 @@ export type InventoryErrorCode =
   | 'not-found'
   | 'changed-since'
   | 'backup-invalid'
-  | 'sync-invalid';
+  | 'sync-invalid'
+  | 'sync-failed';
 
 export class InventoryError extends Error {
   constructor(readonly code: InventoryErrorCode, message: string) {

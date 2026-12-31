@@ -15,13 +15,23 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.garagemap",
-      "backgroundColor": "#0f4c4a"
+      "backgroundColor": "#0f4c4a",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE"
+      ]
     },
     "plugins": [
       "expo-sqlite",
       "expo-router",
       "expo-font",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
+      ]
     ],
     "scheme": "garagemap",
     "platforms": [
