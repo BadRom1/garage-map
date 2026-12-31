@@ -3,7 +3,7 @@ import { completeItem } from '../domain/item';
 import { cleanName, cleanText } from '../domain/names';
 import { mergeFrames, photoError, readPhoto } from '../domain/photo';
 import { MAX_BOX_NUMBER } from '../domain/places';
-import type { Association, AssociationStore, ChangeLine, Replica } from '../domain/replica';
+import type { ChangeLine, Group, GroupStore, Replica } from '../domain/replica';
 import { checkEntity, checkRemovable, type Entities, type EntityKind } from '../domain/rules';
 import type { ItemKind, Place, ShelfPlace, Snapshot } from '../domain/types';
 import { fromBackup, invalid, toBackup } from './backup';
@@ -64,12 +64,13 @@ const writeMeta = (db: SqlDb, key: string, value: string) =>
 
 const deleteMeta = (db: SqlDb, key: string) => db.run('DELETE FROM meta WHERE key = ?', [key]);
 
-const ASSOCIATION = 'association';
+/** Ce nom date du temps où l’on associait deux téléphones : une association déjà enregistrée est un groupe de deux. */
+const GROUP = 'association';
 
 /**
  * Une base copiée ou restaurée par Android change d’installation : elle prend un nouvel identifiant d’appareil.
  * Sinon deux téléphones écriraient sous le même, ou celui-ci reprendrait après des lignes qu’il a perdues, sans que la synchro les lui rende.
- * Elle oublie aussi l’autre téléphone : cette clé n’a été donnée qu’à l’installation d’origine.
+ * Elle quitte aussi son groupe : cette clé n’a été donnée qu’à l’installation d’origine.
  */
 async function readDeviceId(db: SqlDb, { newId, phoneId }: InventoryDeps): Promise<string> {
   const rows = await db.all<{ key: string; value: string }>(`SELECT key, value FROM meta WHERE key IN ('device_id', 'phone_id')`);
@@ -77,7 +78,7 @@ async function readDeviceId(db: SqlDb, { newId, phoneId }: InventoryDeps): Promi
   const isCopy = !!phoneId && !!known.phone_id && known.phone_id !== phoneId;
   if (phoneId) await writeMeta(db, 'phone_id', phoneId);
   if (known.device_id && !isCopy) return known.device_id;
-  if (isCopy) await deleteMeta(db, ASSOCIATION);
+  if (isCopy) await deleteMeta(db, GROUP);
   const deviceId = newId();
   await writeMeta(db, 'device_id', deviceId);
   return deviceId;
@@ -107,7 +108,7 @@ async function readLastBoxNumber(db: SqlDb): Promise<number> {
 type Change<K extends EntityKind> = { save?: Entities[K]; remove?: string };
 
 /** Une seule instance par base : l’inventaire en mémoire fait foi pour les vérifications. */
-export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inventory & Replica & AssociationStore> {
+export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inventory & Replica & GroupStore> {
   await migrate(db);
   const deviceId = await db.transaction(() => readDeviceId(db, deps));
 
@@ -186,7 +187,7 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
       const touched = (Object.keys(before) as (keyof Entities[K])[]).filter((key) => !isSame(before[key], after[key]));
       return undoable(kind, () => {
         const current = find(kind, id);
-        // Une valeur changée depuis, ici ou sur l’autre téléphone, n’est plus la nôtre : on n’y touche pas.
+        // Une valeur changée depuis, ici ou sur un autre appareil, n’est plus la nôtre : on n’y touche pas.
         const ours = touched.filter((key) => isSame(current[key], after[key]));
         if (touched.length && !ours.length) throw new InventoryError('changed-since', 'Ça a été modifié entre-temps.');
         return { save: { ...current, ...Object.fromEntries(ours.map((key) => [key, before[key]])) } };
@@ -297,12 +298,14 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
       });
     },
 
-    getAssociation: () =>
+    getGroup: () =>
       enqueue(async () => {
-        const [row] = await db.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [ASSOCIATION]);
-        return row ? (JSON.parse(row.value) as Association) : null;
+        const [row] = await db.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [GROUP]);
+        if (!row) return null;
+        const { key, syncedAt } = JSON.parse(row.value) as Group;
+        return { key, syncedAt };
       }),
-    setAssociation: (association) => enqueue(() => (association ? writeMeta(db, ASSOCIATION, JSON.stringify(association)) : deleteMeta(db, ASSOCIATION))),
+    setGroup: (group) => enqueue(() => (group ? writeMeta(db, GROUP, JSON.stringify(group)) : deleteMeta(db, GROUP))),
 
     getVersion: () => enqueue(() => readVersion(db)),
     getChangesSince: (known) => enqueue(async () => readChangesSince(db, checkVersion(known))),
@@ -316,7 +319,14 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
       const missing = snapshot.furniture.flatMap(({ photo }) => (photo && !photos.uri(photo) ? [[photo.id, { id: photo.id, size: photo.size }] as const] : []));
       return [...new Map(missing).values()];
     },
-    readPhoto: (photo) => enqueue(() => photos.read(photo)),
+    readPhoto: (photo) =>
+      enqueue(async () => {
+        const wasHere = !!photos.uri(photo);
+        const bytes = await photos.read(photo);
+        // Abîmée, elle manque de nouveau : la synchro doit le savoir.
+        if (wasHere && !bytes) publish({ ...snapshot });
+        return bytes;
+      }),
     async addPhoto(photo, bytes) {
       if (!(await photos.matches(photo, bytes))) return false;
       await enqueue(() => photos.add(photo, bytes));

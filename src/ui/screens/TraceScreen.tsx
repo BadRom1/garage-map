@@ -22,7 +22,7 @@ export function TraceScreen({ furnitureId, initialSlot }: Props) {
   const router = useRouter();
   const { go } = useGo();
   const found = findFurniture(useSnapshot(), furnitureId);
-  // Supprimé par l’autre téléphone, il reste à l’écran : enregistrer dira qu’il n’existe plus.
+  // Supprimé sur un autre appareil, il reste à l’écran : enregistrer dira qu’il n’existe plus.
   const furniture = useFrozen(found, !found);
   const [photo] = useState(furniture?.photo ?? null);
   const uri = photo && inventory.getPhotoUri(photo);
@@ -101,7 +101,7 @@ function Tracer({ furniture, photo, uri, initialSlot }: { furniture: Furniture; 
     if (!Object.keys(edits).length) return go(() => router.back());
     const { photo: current } = findFurniture(inventory.getSnapshot(), furniture.id) ?? { photo };
     if (current?.id === photo.id) return void run('save-frames', write);
-    Alert.alert('La photo a changé', `L’autre téléphone l’a ${current ? 'remplacée' : 'supprimée'} pendant que tu traçais. Garder la tienne, avec tes cadres ?`, [
+    Alert.alert('La photo a changé', `Elle a été ${current ? 'remplacée' : 'supprimée'} sur un autre appareil pendant que tu traçais. Garder la tienne, avec tes cadres ?`, [
       { text: 'Continuer', style: 'cancel' },
       { text: 'Abandonner la mienne', style: 'destructive', onPress: () => leave(() => router.back()) },
       { text: 'Garder la mienne', onPress: () => void run('save-frames', write) },

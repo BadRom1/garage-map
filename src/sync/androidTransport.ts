@@ -33,7 +33,7 @@ const native = requireNativeModule<LocalSocket>('LocalSocket');
 const NO_WIFI =
   'Ce téléphone n’est pas connecté à un Wi-Fi. Connecte les deux au même Wi-Fi. Sans Wi-Fi, l’un peut partager sa connexion et l’autre s’y connecter : celui qui partage doit alors scanner, et l’autre afficher le code.';
 const UNREACHABLE =
-  'L’autre téléphone est injoignable. Vérifie que les deux sont sur le même Wi-Fi, que le code est toujours affiché et qu’aucun VPN n’est actif. Certains Wi-Fi, surtout « invité », empêchent les appareils de se parler : essaie alors un partage de connexion. Celui qui partage scanne, l’autre affiche le code.';
+  'L’autre appareil est injoignable. Vérifie que les deux sont sur le même Wi-Fi, que le code est toujours affiché et qu’aucun VPN n’est actif. Certains Wi-Fi, surtout « invité », empêchent les appareils de se parler : essaie alors un partage de connexion. Celui qui partage scanne, l’autre affiche le code.';
 
 export function createAndroidTransport(): Transport {
   const toChannel = (id: number): ByteChannel => ({

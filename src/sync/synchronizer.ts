@@ -1,18 +1,16 @@
-import type { Association, Replica } from '../domain/replica';
+import type { Replica } from '../domain/replica';
 import type { SyncReport, Synchronizer } from '../domain/synchronizer';
 import { failure, stopped } from './errors';
 import { exchange, type Outcome } from './exchange';
 import { createLink } from './link';
+import type { Membership } from './membership';
 import { KEY_SIZE, readCode, toCode } from './pairing';
 import type { ByteChannel, SyncCrypto, Transport } from './ports';
 import { serve } from './serve';
 
 const LISTEN_MS = 3 * 60_000;
 
-/** `associate` enregistre la clé qui servira aux synchros suivantes, sans QR code. */
-export type Associate = (association: Pick<Association, 'key' | 'side'>) => Promise<void>;
-
-export function createSynchronizer(replica: Replica, transport: Transport, crypto: SyncCrypto, associate: Associate, listenMs = LISTEN_MS): Synchronizer {
+export function createSynchronizer(replica: Replica, transport: Transport, crypto: SyncCrypto, membership: Membership, listenMs = LISTEN_MS): Synchronizer {
   return {
     async show(onConnected) {
       // Une clé par code affiché, et un code par synchro.
@@ -33,15 +31,17 @@ export function createSynchronizer(replica: Replica, transport: Transport, crypt
           clearTimeout(timer);
           serving.stopListening();
           onConnected();
+          return {
+            onAgreed: (outcome) => {
+              agreed = outcome;
+            },
+            onDone: () => settle.resolve(agreed!.report),
+            // Seules des photos manquent : elles suivront à la prochaine synchro.
+            onFailed: (error) => (agreed ? settle.resolve(agreed.report) : settle.reject(error)),
+          };
         },
-        onAgreed: (outcome) => {
-          agreed = outcome;
-        },
-        onDone: () => settle.resolve(agreed!.report),
-        // Seules des photos manquent : elles suivront à la prochaine synchro.
-        onFailed: (error) => (agreed ? settle.resolve(agreed.report) : settle.reject(error)),
         onBroken: (error) => stop(error),
-        associate: (associationKey) => associate({ key: associationKey, side: 'host' }),
+        membership,
       });
       const stop = (error: unknown) => {
         clearTimeout(timer);
@@ -67,7 +67,7 @@ export function createSynchronizer(replica: Replica, transport: Transport, crypt
             onAgreed: (outcome) => {
               agreed = outcome;
             },
-            associate: (associationKey) => associate({ key: associationKey, side: 'guest' }),
+            membership,
           });
           return agreed!.report;
         } catch (error) {

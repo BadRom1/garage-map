@@ -41,7 +41,7 @@ export function DuplicatesScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <Txt>
           {furniture.length || boxes.length
-            ? 'Chaque téléphone a donné la même étiquette de son côté. Change l’une des deux, puis corrige-la aussi dans le garage. L’autre téléphone suivra à la prochaine synchro.'
+            ? 'La même étiquette a été donnée sur deux appareils. Change l’une des deux, puis corrige-la aussi dans le garage. Les autres appareils suivront à la prochaine synchro.'
             : 'Il n’y a plus d’étiquette en double.'}
         </Txt>
         {furniture.map((group) => (

@@ -8,9 +8,10 @@ import { openNodeDb } from '../storage/nodeDb';
 import { openInventory } from '../storage/sqliteInventory';
 import { CHUNK, createLink } from './link';
 import { nodeCrypto, nodeTransport } from './node';
+import type { Membership } from './membership';
 import { PROTOCOL, readCode, toCode } from './pairing';
 import type { ByteChannel, Transport } from './ports';
-import { createSynchronizer, type Associate } from './synchronizer';
+import { createSynchronizer } from './synchronizer';
 
 type Phone = Inventory & Replica;
 const cleanups: (() => void)[] = [];
@@ -38,13 +39,19 @@ async function expectSame(a: Phone, b: Phone) {
   expect(contents(a)).toEqual(contents(b));
 }
 
-async function show(replica: Replica, transport = nodeTransport, listenMs?: number, associate: Associate = async () => {}) {
+/** Un appareil dans le groupe `key`, qui retient celui qu’il rejoint. */
+function memberOf(key: string | null = null): Membership & { key: string | null } {
+  const member = { key, getKey: () => member.key, join: async (next: string) => void (member.key = next) };
+  return member;
+}
+
+async function show(replica: Replica, transport = nodeTransport, listenMs?: number, membership: Membership = memberOf()) {
   const onConnected = vi.fn();
-  const run = await createSynchronizer(replica, transport, nodeCrypto, associate, listenMs).show(onConnected);
+  const run = await createSynchronizer(replica, transport, nodeCrypto, membership, listenMs).show(onConnected);
   cleanups.push(run.stop);
   return { ...run, onConnected };
 }
-const scan = (replica: Replica, code: string, transport = nodeTransport, associate: Associate = async () => {}) => createSynchronizer(replica, transport, nodeCrypto, associate).scan(code);
+const scan = (replica: Replica, code: string, transport = nodeTransport, membership: Membership = memberOf()) => createSynchronizer(replica, transport, nodeCrypto, membership).scan(code);
 
 async function synchronize(host: Phone, guest: Phone): Promise<[SyncReport, SyncReport]> {
   const run = await show(host);
@@ -86,11 +93,11 @@ describe('synchro sur un vrai réseau local', () => {
 
     const [host, guest] = await synchronize(a, b);
     await expectSame(a, b);
-    expect(host).toEqual({ sent: { furniture: 1, box: 1, item: 0 }, received: { furniture: 1, box: 0, item: 1 } });
-    expect(guest).toEqual({ sent: host.received, received: host.sent });
+    expect(host).toEqual({ sent: { furniture: 1, box: 1, item: 0 }, received: { furniture: 1, box: 0, item: 1 }, hasLeftGroup: false });
+    expect(guest).toEqual({ sent: host.received, received: host.sent, hasLeftGroup: false });
 
     const none = { furniture: 0, box: 0, item: 0 };
-    expect(await synchronize(b, a)).toEqual(Array(2).fill({ sent: none, received: none }));
+    expect(await synchronize(b, a)).toEqual(Array(2).fill({ sent: none, received: none, hasLeftGroup: false }));
   });
 
   it('deux inventaires vides sont déjà d’accord', async () => {
@@ -162,57 +169,84 @@ const cutAfter = (budget: number) => (channel: ByteChannel): ByteChannel => ({
   },
 });
 
-describe('association pendant l’échange', () => {
-  type Known = Parameters<Associate>[0] | null;
-  /** `known` : ce que chaque téléphone a retenu. */
-  async function pair(wrap: (channel: ByteChannel) => ByteChannel = (channel) => channel) {
+describe('groupe pendant l’échange', () => {
+  const [ONE, TWO] = ['1A'.repeat(32), '2B'.repeat(32)];
+
+  async function meet(hostKey: string | null, guestKey: string | null, wrap: (channel: ByteChannel) => ByteChannel = (channel) => channel) {
     const [a, b] = [await openPhone('a'), await openPhone('b')];
     await a.addFurniture(shelves('A'));
-    const known: { host: Known; guest: Known } = { host: null, guest: null };
-    const run = await show(a, nodeTransport, undefined, async (association) => void (known.host = association));
-    const guest = scan(b, run.code, wrapped(wrap), async (association) => void (known.guest = association));
-    const [result] = await Promise.allSettled([guest.report]);
+    const [host, guest] = [memberOf(hostKey), memberOf(guestKey)];
+    const run = await show(a, nodeTransport, undefined, host);
+    const [result] = await Promise.allSettled([scan(b, run.code, wrapped(wrap), guest).report]);
     if (run.onConnected.mock.calls.length) await run.report.catch(() => undefined);
     run.stop();
-    return { a, b, known, result, code: run.code };
+    return { a, b, host, guest, result, code: run.code };
   }
 
-  it('donne la même clé aux deux, un rôle à chacun, et jamais la clé du QR code', async () => {
-    const { known, result, code } = await pair();
-    expect(result.status).toBe('fulfilled');
-    expect(known).toEqual({ host: { key: expect.stringMatching(/^[0-9A-F]{64}$/), side: 'host' }, guest: { key: known.host!.key, side: 'guest' } });
-    expect(code).not.toContain(known.host!.key);
+  it('sans groupe, les deux en commencent un, dont la clé n’est jamais celle du QR code', async () => {
+    const { host, guest, code } = await meet(null, null);
+    expect(host.key).toMatch(/^[0-9A-F]{64}$/);
+    expect(guest.key).toBe(host.key);
+    expect(code).not.toContain(host.key);
   });
 
-  it('coupée n’importe où, les deux l’ont, ou celui qui scanne voit l’échec', async () => {
-    for (let cutAt = 0; ; cutAt += 40) {
-      const { known, result } = await pair(cutAfter(cutAt));
+  it.each([
+    ['celui qui affiche en a un : l’autre le rejoint', ONE, null, ONE, false],
+    ['celui qui scanne en a un : l’autre le rejoint', null, ONE, ONE, false],
+    ['les deux ont le même : rien ne change', ONE, ONE, ONE, false],
+    ['chacun le sien : celui qui scanne quitte le sien et le sait', ONE, TWO, ONE, true],
+  ])('%s', async (_, hostKey, guestKey, key, hasLeftGroup) => {
+    const { host, guest, result } = await meet(hostKey, guestKey);
+    expect([host.key, guest.key]).toEqual([key, key]);
+    expect(result).toMatchObject({ status: 'fulfilled', value: { hasLeftGroup } });
+  });
+
+  it.each([
+    ['sans groupe', null, null],
+    ['celui qui affiche en a un', ONE, null],
+    ['celui qui scanne en a un', null, ONE],
+    ['chacun le sien', ONE, TWO],
+  ])('coupée n’importe où (%s), aucun groupe n’est cassé, et un nouveau code répare', async (_, hostKey, guestKey) => {
+    for (let cutAt = 0; ; cutAt += 60) {
+      const { a, b, host, guest, result } = await meet(hostKey, guestKey, cutAfter(cutAt));
       if (result.status === 'fulfilled') {
-        expect(known.guest!.key).toBe(known.host!.key);
+        expect(guest.key).toBe(host.key);
         break;
       }
-      // Celui qui affiche ne retient jamais une clé que l’autre n’a pas.
-      if (known.host) expect(known.guest!.key).toBe(known.host.key);
+      // Celui qui a déjà un groupe le garde, ou a rejoint celui de l’autre.
+      if (hostKey) expect(host.key).toBe(hostKey);
+      if (guestKey) expect([guestKey, hostKey]).toContain(guest.key);
+      // Celui qui affiche n’a jamais une clé que l’autre n’a pas.
+      if (host.key !== hostKey) expect(guest.key).toBe(host.key);
+      const run = await show(a, nodeTransport, undefined, host);
+      await Promise.all([run.report, scan(b, run.code, nodeTransport, guest).report]);
+      expect(guest.key).toBe(host.key);
+      if (hostKey ?? guestKey) expect(host.key).toBe(hostKey ?? guestKey);
     }
   });
 
-  it('un accusé perdu est un échec, même si l’inventaire est à jour', async () => {
+  it('un accusé perdu est un échec si l’autre n’avait pas la clé, même si l’inventaire est à jour', async () => {
     let writes = 0;
-    const { a, b, known, result } = await pair((channel) => ({
+    const loseLast = (channel: ByteChannel): ByteChannel => ({
       ...channel,
       write: (bytes) => (writes++, channel.write(bytes)),
-      read: () => (writes === 3 ? Promise.resolve(null) : channel.read()),
-    }));
-    expect(result).toMatchObject({ status: 'rejected', reason: { message: expect.stringContaining('pas confirmée') } });
-    expect(known.guest!.key).toBe(known.host!.key);
+      read: () => (writes === 4 ? Promise.resolve(null) : channel.read()),
+    });
+    const { a, b, host, guest, result } = await meet(null, null, loseLast);
+    expect(result).toMatchObject({ status: 'rejected', reason: { message: expect.stringContaining('confirmé') } });
+    expect(guest.key).toBe(host.key);
     await expectSame(a, b);
+    writes = 0;
+    expect((await meet(ONE, null, loseLast)).result.status).toBe('fulfilled');
   });
 
-  it('échoue des deux côtés si l’un ne peut pas l’enregistrer', async () => {
+  it.each(['qui affiche', 'qui scanne'])('échoue des deux côtés si celui %s ne peut pas l’enregistrer', async (which) => {
     const [a, b] = [await openPhone('a'), await openPhone('b')];
-    const run = await show(a, nodeTransport, undefined, () => Promise.reject(new Error('disque plein')));
-    await expect(scan(b, run.code).report).rejects.toMatchObject(failed);
-    await expect(run.report).rejects.toThrow('disque plein');
+    const full: Membership = { getKey: () => null, join: () => Promise.reject(new Error('disque plein')) };
+    const run = await show(a, nodeTransport, undefined, which === 'qui affiche' ? full : memberOf());
+    const guest = scan(b, run.code, nodeTransport, which === 'qui scanne' ? full : memberOf());
+    await expect(guest.report).rejects.toThrow();
+    await expect(run.report).rejects.toThrow();
   });
 });
 

@@ -10,7 +10,7 @@ const HEADER = 4;
 /** Des dizaines d’années de journal ; au-delà, l’appli manquerait de mémoire. */
 const MAX_MESSAGE = 64 * 1024 * 1024;
 
-export const CUT = 'La connexion avec l’autre téléphone s’est coupée. Rien n’est abîmé : recommence la synchro.';
+export const CUT = 'La connexion avec l’autre appareil s’est coupée. Rien n’est abîmé : recommence la synchro.';
 
 export type Link = {
   send(message: unknown): Promise<void>;
@@ -55,7 +55,7 @@ export function createLink(channel: ByteChannel, sealer: Sealer, side: Side): Li
     try {
       return await work;
     } catch (error) {
-      throw isLate ? failure('L’autre téléphone ne répond plus. Rapproche-les, puis recommence la synchro.') : error;
+      throw isLate ? failure('L’autre appareil ne répond plus. Rapproche-les, puis recommence la synchro.') : error;
     } finally {
       clearTimeout(timer);
     }
@@ -107,7 +107,7 @@ export function createLink(channel: ByteChannel, sealer: Sealer, side: Side): Li
       for (;;) {
         const plain = await within(timeoutMs, readFrame());
         size += plain.length - 1;
-        if (size > maxSize) throw failure('L’autre téléphone envoie trop de données d’un coup.');
+        if (size > maxSize) throw failure('L’autre appareil envoie trop de données d’un coup.');
         parts.push(plain.subarray(1));
         if (plain[0] === 1) return concat(parts);
       }

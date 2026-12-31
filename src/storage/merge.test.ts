@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FurnitureInput, Inventory, InventoryErrorCode } from '../domain/inventory';
 import { InventoryError } from '../domain/inventory';
 import { findBox, findDuplicates, findFurniture } from '../domain/places';
-import type { AssociationStore, ChangeLine, Replica } from '../domain/replica';
+import type { GroupStore, ChangeLine, Replica } from '../domain/replica';
 import type { Place, Snapshot } from '../domain/types';
 import { createMemoryPhotos } from './memoryPhotos';
 import { openNodeDb } from './nodeDb';
 import { openInventory } from './sqliteInventory';
 
-type Phone = Inventory & Replica & AssociationStore & { name: string; clock: { now: number }; db: ReturnType<typeof openNodeDb> };
+type Phone = Inventory & Replica & GroupStore & { name: string; clock: { now: number }; db: ReturnType<typeof openNodeDb> };
 
 const opened: Phone[] = [];
 afterEach(() => opened.splice(0).forEach(({ db }) => db.close()));
@@ -348,39 +348,39 @@ describe('lignes reçues invalides', () => {
   });
 });
 
-describe('association avec l’autre téléphone', () => {
-  const association = { key: 'AB'.repeat(32), side: 'host' as const, syncedAt: 1_000 };
+describe('groupe', () => {
+  const group = { key: 'AB'.repeat(32), syncedAt: 1_000 };
   const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId, photos: createMemoryPhotos() });
 
-  it('se retrouve à la réouverture, se remplace et s’oublie', async () => {
+  it('se retrouve à la réouverture, se remplace et se quitte', async () => {
     const a = await openPhone('a');
     const first = await reopen(a, 'téléphone 1');
-    expect(await first.getAssociation()).toBeNull();
-    await first.setAssociation(association);
+    expect(await first.getGroup()).toBeNull();
+    await first.setGroup(group);
     const second = await reopen(a, 'téléphone 1');
-    expect(await second.getAssociation()).toEqual(association);
-    await second.setAssociation({ ...association, side: 'guest' });
-    expect(await second.getAssociation()).toMatchObject({ side: 'guest' });
-    await second.setAssociation(null);
-    expect(await second.getAssociation()).toBeNull();
+    expect(await second.getGroup()).toEqual(group);
+    await second.setGroup({ ...group, syncedAt: 2_000 });
+    expect(await second.getGroup()).toEqual({ ...group, syncedAt: 2_000 });
+    await second.setGroup(null);
+    expect(await second.getGroup()).toBeNull();
   });
 
   it('ne suit pas une base copiée ou restaurée', async () => {
     const a = await openPhone('a');
-    await (await reopen(a, 'téléphone 1')).setAssociation(association);
-    expect(await (await reopen(a, 'téléphone 2')).getAssociation()).toBeNull();
-    expect(await (await reopen(a, 'téléphone 1')).getAssociation()).toBeNull();
+    await (await reopen(a, 'téléphone 1')).setGroup(group);
+    expect(await (await reopen(a, 'téléphone 2')).getGroup()).toBeNull();
+    expect(await (await reopen(a, 'téléphone 1')).getGroup()).toBeNull();
   });
 
   it('reste hors du journal et de la sauvegarde, et survit à un import', async () => {
     const a = await openPhone('a');
     await a.addFurniture(shelves('A'));
-    await a.setAssociation(association);
+    await a.setGroup(group);
     const backup = await a.exportJson();
-    expect(backup).not.toContain(association.key);
-    expect(JSON.stringify(await journal(a))).not.toContain(association.key);
+    expect(backup).not.toContain(group.key);
+    expect(JSON.stringify(await journal(a))).not.toContain(group.key);
     await a.importJson(backup);
-    expect(await a.getAssociation()).toEqual(association);
+    expect(await a.getGroup()).toEqual(group);
   });
 });
 

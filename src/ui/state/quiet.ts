@@ -1,7 +1,7 @@
 const CALM_MS = 1_000;
 /** Quand la liste se met à défiler, elle prend le geste : on ne sait plus quand le doigt se lève. */
 export const SCROLL_MS = 3_000;
-/** L’autre téléphone attend notre réponse. */
+/** L’autre appareil attend notre réponse. */
 const MAX_MS = 10_000;
 const STEP_MS = 100;
 

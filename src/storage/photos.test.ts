@@ -134,13 +134,17 @@ describe('images à échanger', () => {
     expect(await phone.getMissingPhotos()).toEqual([]);
     expect(await phone.readPhoto(ref)).toEqual(bytes);
 
+    const listener = vi.fn();
+    phone.subscribe(listener);
     phone.files.set(`${photo.id}.jpg`, bytes.map(() => 0));
     expect(await phone.readPhoto(ref)).toBeNull();
+    expect(await phone.readPhoto(ref)).toBeNull();
+    // Une seule fois : c’est à la synchro de savoir qu’elle manque.
+    expect(listener).toHaveBeenCalledOnce();
+    listener.mockClear();
     expect(phone.getPhotoUri(photo)).toBeNull();
     expect(await phone.getMissingPhotos()).toEqual([ref]);
 
-    const listener = vi.fn();
-    phone.subscribe(listener);
     const [version, before] = [await phone.getVersion(), phone.getSnapshot()];
     expect(await phone.addPhoto(ref, bytes.slice(1))).toBe(false);
     expect(await phone.addPhoto(ref, bytes.map(() => 0))).toBe(false);

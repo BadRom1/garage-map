@@ -1,50 +1,40 @@
-import type { Association, AssociationStore, Replica, VersionVector } from '../domain/replica';
+import type { Group, GroupStore } from '../domain/replica';
 import type { AutoSync, AutoSyncStatus } from '../domain/synchronizer';
-import { isSame, type Outcome } from './exchange';
-import { fromHex } from './pairing';
-import type { Clock, Discovery, SyncCrypto, Transport } from './ports';
-import { openGuest, openHost, type Role } from './roles';
-import type { Associate } from './synchronizer';
+import type { Membership } from './membership';
+import { openMesh, RETRY_MS, type Mesh, type MeshDeps } from './mesh';
+import { fromHex, KEY_SIZE, toHex } from './pairing';
 
-/** Attente avant de réessayer, de plus en plus longue. */
-export const RETRY_MS = [5_000, 15_000, 60_000, 300_000];
-/** Les modifications faites dans ce délai partent ensemble. */
-export const SETTLE_MS = 4_000;
-/** Au-delà, `syncNow` dit que l’autre téléphone est introuvable ; la recherche continue. */
+/** Au-delà, `syncNow` dit que personne ne répond ; la recherche continue. */
 export const SEARCH_MS = 20_000;
 
 const NOT_FOUND =
-  'L’autre téléphone est introuvable. Ouvre l’appli sur les deux, sur le même Wi-Fi. S’il a oublié celui-ci, ou si le Wi-Fi empêche les appareils de se parler, associe-les à nouveau.';
+  'Aucun autre appareil trouvé. Ouvre l’appli, à la même version, sur au moins deux appareils du groupe, sur le même Wi-Fi. Si l’un a quitté le groupe ou si la clé a changé, il faut scanner un nouveau code.';
+const UNREACHABLE = 'Un autre appareil a été trouvé, mais il ne répond pas. Vérifie qu’ils sont sur le même Wi-Fi et qu’aucun VPN n’est actif.';
 
-export type AutoSyncDeps = {
-  replica: Replica & AssociationStore & { subscribe(listener: () => void): () => void };
-  transport: Transport;
-  discovery: Discovery;
-  crypto: SyncCrypto;
-  clock: Clock;
-};
+export type AutoSyncDeps = Omit<MeshDeps, 'replica'> & { replica: MeshDeps['replica'] & GroupStore };
 
-/**
- * Synchronise les deux téléphones associés dès qu’ils se voient, puis après chaque modification.
- * Les rôles sont fixés à l’association : un seul se connecte, donc deux connexions ne se croisent jamais.
- */
-export async function openAutoSync({ replica, clock, ...ports }: AutoSyncDeps): Promise<AutoSync & { associate: Associate }> {
-  let association = await replica.getAssociation();
+/** Synchronise les membres du groupe dès qu’ils se voient, puis après chaque modification. */
+export async function openAutoSync({ replica, clock, crypto, ...ports }: AutoSyncDeps): Promise<AutoSync & { membership: Membership }> {
+  let group = await replica.getGroup();
   let isActive = false;
   let stopSession = () => {};
-  /** Le rôle en cours, une fois ouvert. */
-  let role: Role | null = null;
+  let mesh: Mesh | null = null;
+  /** Les adresses annoncées par cet appareil. */
+  const own = new Set<string>();
+  /** Les pannes de cet appareil ; `mesh` compte celles de chaque membre. */
   let failures = 0;
-  /** Ce que les deux téléphones connaissaient à la fin du dernier échange. */
-  let agreed: VersionVector | null = null;
-  let cancelSettle: (() => void) | null = null;
 
   let isSearching = false;
-  let isExchanging = false;
   let cancelSearch = () => {};
+  /** Le nôtre, ou la réponse à `syncNow` ; ceux des échanges sont dans `mesh`. */
   let problem: string | null = null;
   const listeners = new Set<() => void>();
-  const readStatus = (): AutoSyncStatus => ({ isPaired: !!association, syncedAt: association?.syncedAt ?? null, isBusy: isSearching || isExchanging, problem });
+  const readStatus = (): AutoSyncStatus => ({
+    hasGroup: !!group,
+    syncedAt: group?.syncedAt ?? null,
+    isBusy: isSearching || !!mesh?.isExchanging(),
+    problem: problem ?? mesh?.getProblem() ?? null,
+  });
   let status = readStatus();
   const publish = () => {
     status = readStatus();
@@ -56,78 +46,52 @@ export async function openAutoSync({ replica, clock, ...ports }: AutoSyncDeps): 
     cancelSearch();
   };
 
-  function openSession({ key, side }: Association): () => void {
+  function openSession({ key }: Group): () => void {
     let isOpen = true;
     let cancelRetry = () => {};
-    const onFailed = (error: unknown) => {
+    const onBroken = (error: unknown) => {
       if (!isOpen) return;
-      isExchanging = false;
       endSearch();
       problem = error instanceof Error ? error.message : String(error);
       publish();
-    };
-    const onBroken = (error: unknown) => {
-      if (!isOpen) return;
-      onFailed(error);
       cancelRetry();
       cancelRetry = clock.after(RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)], restart);
     };
-    const on = {
-      onBegin: () => {
-        if (!isOpen) return;
-        cancelRetry();
-        isExchanging = true;
-        publish();
-      },
-      onAgreed: ({ version }: Outcome) => {
-        if (!isOpen || !association) return;
-        agreed = version;
-        endSearch();
-        problem = null;
-        association = { ...association, syncedAt: clock.now() };
-        // Ne sert qu’à l’affichage : un échec n’annule pas la synchro.
-        replica.setAssociation(association).catch(() => undefined);
-        publish();
-      },
-      onDone: () => {
-        if (!isOpen) return;
-        // Seulement ici : si les photos coupent à chaque fois, les essais doivent quand même s’espacer.
-        failures = 0;
-        isExchanging = false;
-        publish();
-      },
-      onFailed,
-      onBroken,
+    const onAgreed = () => {
+      if (!isOpen || !group) return;
+      endSearch();
+      problem = null;
+      group = { ...group, syncedAt: clock.now() };
+      // Ne sert qu’à l’affichage : un échec n’annule pas la synchro.
+      replica.setGroup(group).catch(() => undefined);
+      publish();
     };
     let stopWatching = () => {};
     const open = async () => {
       // Avant d’écouter : sans Wi-Fi, c’est ce qui préviendra de son retour.
       stopWatching = ports.discovery.watchWifi(refresh);
-      const sealer = await ports.crypto.importKey(fromHex(key));
+      const sealer = await crypto.importKey(fromHex(key));
       if (!isOpen) return;
-      const opened = side === 'host' ? await openHost(sealer, { replica, ...ports }, on) : openGuest(sealer, { replica, ...ports }, on);
+      const opened = await openMesh(sealer, own, { replica, clock, crypto, ...ports }, { onChange: publish, onAgreed, onBroken });
       if (!isOpen) return opened.stop();
-      role = opened;
-      // Celui qui attend a tout ce qu’il lui faut : ce qui l’en empêchait est réglé.
-      if (side === 'host' && problem) {
-        problem = null;
-        publish();
-      }
+      mesh = opened;
+      // Ce qui empêchait d’ouvrir est réglé.
+      problem = null;
+      publish();
     };
     open().catch(onBroken);
     return () => {
       isOpen = false;
       cancelRetry();
       stopWatching();
-      role?.stop();
-      role = null;
-      isExchanging = false;
+      mesh?.stop();
+      mesh = null;
     };
   }
 
   function restart() {
     stopSession();
-    stopSession = association && isActive ? openSession(association) : () => {};
+    stopSession = group && isActive ? openSession(group) : () => {};
     publish();
   }
 
@@ -139,24 +103,20 @@ export async function openAutoSync({ replica, clock, ...ports }: AutoSyncDeps): 
     restart();
   }
 
-  async function replace(next: Association | null) {
+  async function replace(next: Group | null) {
     stopSession();
     stopSession = () => {};
-    association = next;
-    agreed = null;
-    await replica.setAssociation(next);
-    refresh();
+    const before = group;
+    group = next;
+    try {
+      await replica.setGroup(next);
+    } catch (error) {
+      group = before;
+      throw error;
+    } finally {
+      refresh();
+    }
   }
-
-  replica.subscribe(() => {
-    if (!role) return;
-    cancelSettle ??= clock.after(SETTLE_MS, async () => {
-      cancelSettle = null;
-      // Une fusion prévient aussi les abonnés : elle n’a rien à renvoyer.
-      const version = await replica.getVersion();
-      if (!agreed || !isSame(version, agreed)) role?.poke();
-    });
-  });
 
   return {
     getStatus: () => status,
@@ -172,17 +132,29 @@ export async function openAutoSync({ replica, clock, ...ports }: AutoSyncDeps): 
       refresh();
     },
     syncNow() {
-      if (!association || !isActive || isExchanging) return;
+      if (!group || !isActive || status.isBusy) return;
       refresh();
       isSearching = true;
       cancelSearch = clock.after(SEARCH_MS, () => {
         isSearching = false;
-        if (!isExchanging) problem = NOT_FOUND;
+        problem = mesh?.isExchanging() || mesh?.getProblem() ? null : mesh?.isUnreachable() ? UNREACHABLE : NOT_FOUND;
         publish();
       });
       publish();
     },
-    forget: () => replace(null),
-    associate: (next) => replace({ ...next, syncedAt: clock.now() }),
+    leave: () => replace(null),
+    async changeKey() {
+      if (group) await replace({ ...group, key: toHex(crypto.randomBytes(KEY_SIZE)) });
+    },
+    membership: {
+      getKey: () => group?.key ?? null,
+      async join(key) {
+        const next = { key, syncedAt: clock.now() };
+        if (key !== group?.key) return replace(next);
+        group = next;
+        await replica.setGroup(next);
+        publish();
+      },
+    },
   };
 }

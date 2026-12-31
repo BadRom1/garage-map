@@ -10,7 +10,7 @@ export interface ByteChannel {
 export interface ByteServer {
   host: string;
   port: number;
-  /** Le prochain téléphone qui se connecte, et son adresse ; null une fois l’écoute fermée. */
+  /** Le prochain appareil qui se connecte, et son adresse ; null une fois l’écoute fermée. */
   accept(): Promise<{ channel: ByteChannel; from: string } | null>;
   close(): void;
 }
@@ -26,7 +26,7 @@ export interface Discovery {
   announce(name: string, port: number, onFailed: () => void): () => void;
   /** Cherche les noms annoncés par l’appli, sur n’importe quel appareil, jusqu’à l’appel de la fonction renvoyée. */
   browse(on: { found(name: string): void; lost(name: string): void; failed(): void }): () => void;
-  /** Prévient quand l’adresse de ce téléphone sur le Wi-Fi change, apparaît ou disparaît. */
+  /** Prévient quand l’adresse de cet appareil sur le Wi-Fi change, apparaît ou disparaît. */
   watchWifi(onChange: () => void): () => void;
 }
 
