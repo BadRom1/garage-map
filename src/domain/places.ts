@@ -1,7 +1,7 @@
 import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot } from './types';
 
-/** Les codes d’étagère se lisent sur une ou deux positions : « B5 », « B12 ». */
-export const MAX_SLOTS = 99;
+/** Un code d’étagère a un ou deux chiffres (« B5 », « B12 ») : ne pas dépasser 99. */
+export const MAX_SLOTS = 40;
 
 const LETTERS = [...'ABCDEFGHIJKLNOPQRSTUVWXYZ'];
 
@@ -60,9 +60,9 @@ export const itemsInBox = (snapshot: Snapshot, boxId: string): Item[] =>
   snapshot.items.filter(({ place }) => 'boxId' in place && place.boxId === boxId);
 
 export function shoppingList(snapshot: Snapshot): { out: Item[]; low: Item[] } {
-  const consumables = snapshot.items.filter(({ isTool }) => !isTool);
+  const bought = snapshot.items.filter(({ kind }) => kind !== 'tool');
   return {
-    out: consumables.filter(({ stock }) => stock === 'out'),
-    low: consumables.filter(({ stock }) => stock === 'low'),
+    out: bought.filter(({ stock }) => stock === 'out'),
+    low: bought.filter(({ stock }) => stock === 'low'),
   };
 }

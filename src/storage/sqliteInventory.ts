@@ -1,7 +1,7 @@
 import { InventoryError, type Created, type FurnitureInput, type Inventory, type Undo } from '../domain/inventory';
-import { guess } from '../domain/parse';
+import { completeItem } from '../domain/item';
 import { checkEntity, checkRemovable, type Entities, type EntityKind } from '../domain/rules';
-import type { Place, ShelfPlace, Snapshot } from '../domain/types';
+import type { ItemKind, Place, ShelfPlace, Snapshot } from '../domain/types';
 import { fromBackup, toBackup } from './backup';
 import { clockMs, nextClock } from './clock';
 import type { SqlDb } from './db';
@@ -33,11 +33,6 @@ const cleanFurniture = ({ letter, name, zone, kind, slots }: FurnitureInput): Fu
 
 const shelfPlace = ({ furnitureId, slot }: ShelfPlace): ShelfPlace => ({ furnitureId, slot });
 const cleanPlace = (place: Place): Place => ('boxId' in place ? { boxId: place.boxId } : shelfPlace(place));
-
-function describe(name: string) {
-  const { category, dimensions, fractions } = guess(name);
-  return { name, category, dimensions, fractions };
-}
 
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -115,6 +110,16 @@ async function readDeviceId(db: SqlDb, newId: () => string): Promise<string> {
   return value;
 }
 
+const LAST_BOX_NUMBER = 'last_box_number';
+
+/** Boîtes supprimées et sauvegardes importées comprises : un numéro déjà écrit sur une étiquette ne resert pas. */
+async function readLastBoxNumber(db: SqlDb): Promise<number> {
+  const [{ last }] = await db.all<{ last: number }>(
+    `SELECT max(coalesce((SELECT max(number) FROM box), 0), coalesce((SELECT CAST(value AS INTEGER) FROM meta WHERE key = '${LAST_BOX_NUMBER}'), 0)) AS last`,
+  );
+  return last;
+}
+
 type Change<K extends EntityKind> = { save?: Entities[K]; remove?: string };
 
 /** Une seule instance par base : l’inventaire en mémoire fait foi pour les vérifications. */
@@ -154,10 +159,14 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
     return found;
   }
 
+  const complete = <K extends EntityKind>(kind: K, entity: Entities[K]): Entities[K] =>
+    kind === 'item' ? (completeItem(entity as Entities['item']) as Entities[K]) : entity;
+
   async function apply<K extends EntityKind>(kind: K, change: Change<K>): Promise<void> {
-    if (change.save) checkEntity(snapshot, kind, change.save);
+    const saved = change.save && complete(kind, change.save);
+    if (saved) checkEntity(snapshot, kind, saved);
     if (change.remove !== undefined) checkRemovable(snapshot, kind, change.remove);
-    await commit((deletedAt) => save(db, kind, change.save ? [change.save] : [], change.remove === undefined ? [] : [change.remove], deletedAt));
+    await commit((deletedAt) => save(db, kind, saved ? [saved] : [], change.remove === undefined ? [] : [change.remove], deletedAt));
   }
 
   /** `plan` est calculé au moment d’annuler : l’inventaire a pu changer depuis l’écriture. */
@@ -185,9 +194,10 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
   const update = <K extends EntityKind>(kind: K, id: string, patch: Partial<Entities[K]>): Promise<Undo> =>
     enqueue(async () => {
       const before = find(kind, id);
-      await apply(kind, { save: { ...before, ...patch } });
+      const after = complete(kind, { ...before, ...patch });
+      await apply(kind, { save: after });
       // On ne remet que les champs touchés, pour garder ce qui a changé ailleurs depuis.
-      const previous = Object.fromEntries(Object.keys(patch).map((key) => [key, before[key as keyof Entities[K]]]));
+      const previous = Object.fromEntries(Object.entries(before).filter(([key, value]) => !isSame(value, after[key as keyof Entities[K]])));
       return undoable(kind, () => ({ save: { ...find(kind, id), ...previous } }));
     });
 
@@ -217,9 +227,7 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
 
     addBox: (name, place) =>
       enqueue(async () => {
-        // Boîtes supprimées comprises : un numéro déjà écrit sur une étiquette ne resert pas.
-        const [{ last }] = await db.all<{ last: number | null }>('SELECT max(number) AS last FROM box');
-        const number = (last ?? 0) + 1;
+        const number = (await readLastBoxNumber(db)) + 1;
         const created = await create('box', { id: deps.newId(), number, name: cleanName(name), place: shelfPlace(place) });
         return { ...created, number };
       }),
@@ -227,21 +235,22 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
     moveBox: async (id, place) => update('box', id, { place: shelfPlace(place) }),
     removeBox: (id) => remove('box', id),
 
-    addItem: (name, isTool, place) =>
-      enqueue(() =>
-        create('item', { id: deps.newId(), ...describe(cleanName(name)), isTool, stock: 'ok', isOut: false, place: cleanPlace(place) }),
-      ),
-    renameItem: async (id, name) => update('item', id, describe(cleanName(name))),
+    addItem: (name, kind, place) =>
+      enqueue(() => create('item', completeItem({ id: deps.newId(), name: cleanName(name), kind, stock: 'ok', isOut: false, place: cleanPlace(place) }))),
+    renameItem: (id, name, kind?: ItemKind) => update('item', id, { name: cleanName(name), ...(kind && { kind }) }),
+    setKind: (id, kind) => update('item', id, { kind }),
     setStock: (id, stock) => update('item', id, { stock }),
     setOut: (id, isOut) => update('item', id, { isOut }),
     moveItem: async (id, place) => update('item', id, { place: cleanPlace(place) }),
     removeItem: (id) => remove('item', id),
 
-    exportJson: () => enqueue(async () => toBackup(snapshot, deps.now())),
+    exportJson: () => enqueue(async () => toBackup({ snapshot, lastBoxNumber: await readLastBoxNumber(db) }, deps.now())),
     async importJson(json) {
-      const imported = fromBackup(json);
+      const { snapshot: imported, lastBoxNumber } = fromBackup(json);
       await enqueue(async () => {
         await commit(async (deletedAt) => {
+          const last = Math.max(lastBoxNumber, await readLastBoxNumber(db));
+          await db.run('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [LAST_BOX_NUMBER, String(last)]);
           let lines: JournalLine[] = [];
           for (const kind of ['furniture', 'box', 'item'] as const) {
             const entities = listOf(imported, kind);

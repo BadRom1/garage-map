@@ -36,8 +36,8 @@ afterEach(() => db.close());
 async function fill() {
   const { id: furnitureId } = await inventory.addFurniture(shelves('B'));
   const { id: boxId } = await inventory.addBox('Chevilles', { furnitureId, slot: 1 });
-  const { id: boxed } = await inventory.addItem('Cheville 8 × 40', false, { boxId });
-  const { id: loose } = await inventory.addItem('Mèche béton 12 × 160', false, { furnitureId, slot: 5 });
+  const { id: boxed } = await inventory.addItem('Cheville 8 × 40', 'consumable', { boxId });
+  const { id: loose } = await inventory.addItem('Mèche béton 12 × 160', 'consumable', { furnitureId, slot: 5 });
   return { furnitureId, boxId, boxed, loose };
 }
 
@@ -50,7 +50,7 @@ describe('ouverture', () => {
       const before = await openInventory(first, deps);
       const { id: furnitureId } = await before.addFurniture(shelves('A'));
       const { id: boxId } = await before.addBox('Vis', { furnitureId, slot: 2 });
-      await before.addItem('Douille de 12, carré 1/2', true, { boxId });
+      await before.addItem('Douille de 12, carré 1/2', 'tool', { boxId });
       const snapshot = before.getSnapshot();
       const device = await first.all('SELECT * FROM meta');
       first.close();
@@ -78,6 +78,7 @@ describe('écritures et annulations', () => {
     const { furnitureId, boxId, boxed, loose } = await fill();
     const { id: emptyFurniture } = await inventory.addFurniture(shelves('C'));
     const { id: emptyBox } = await inventory.addBox('Vide', { furnitureId, slot: 2 });
+    const { id: tool } = await inventory.addItem('Pince', 'tool', { boxId });
     const writes: Record<string, () => Promise<() => Promise<void>>> = {
       addFurniture: async () => (await inventory.addFurniture(shelves('D'))).undo,
       updateFurniture: () => inventory.updateFurniture(furnitureId, { ...shelves('E', 5), name: 'Établi', zone: 'Mur' }),
@@ -86,10 +87,12 @@ describe('écritures et annulations', () => {
       renameBox: () => inventory.renameBox(boxId, 'Vis'),
       moveBox: () => inventory.moveBox(boxId, { furnitureId, slot: 6 }),
       removeBox: () => inventory.removeBox(emptyBox),
-      addItem: async () => (await inventory.addItem('Marteau', true, { boxId })).undo,
+      addItem: async () => (await inventory.addItem('Marteau', 'tool', { boxId })).undo,
       renameItem: () => inventory.renameItem(loose, 'Vis 4 × 40'),
       setStock: () => inventory.setStock(loose, 'out'),
-      setOut: () => inventory.setOut(loose, true),
+      setOut: () => inventory.setOut(tool, true),
+      setKind: () => inventory.setKind(loose, 'tool'),
+      renameAndSetKind: () => inventory.renameItem(loose, 'Marteau', 'tool'),
       moveItem: () => inventory.moveItem(loose, { boxId }),
       removeItem: () => inventory.removeItem(boxed),
     };
@@ -109,13 +112,13 @@ describe('écritures et annulations', () => {
 
   it('déduit catégorie, dimensions et fractions du nom, et met une majuscule', async () => {
     const { furnitureId, loose } = await fill();
-    const { id } = await inventory.addItem('  douille de 12, carré 1/2 ', false, { furnitureId, slot: 1 });
+    const { id } = await inventory.addItem('  douille de 12, carré 1/2 ', 'consumable', { furnitureId, slot: 1 });
     expect(item(id)).toEqual({
       id, name: 'Douille de 12, carré 1/2', category: 'socket', dimensions: [{ value: 12, unit: 'mm' }], fractions: ['1/2'],
-      isTool: false, stock: 'ok', isOut: false, place: { furnitureId, slot: 1 },
+      kind: 'consumable', stock: 'ok', isOut: false, place: { furnitureId, slot: 1 },
     });
     await inventory.renameItem(loose, 'écrou M8');
-    expect(item(loose)).toMatchObject({ name: 'Écrou M8', category: 'bolt', dimensions: [{ value: 8, unit: 'M' }], isTool: false });
+    expect(item(loose)).toMatchObject({ name: 'Écrou M8', category: 'bolt', dimensions: [{ value: 8, unit: 'M' }], kind: 'consumable' });
   });
 
   it('déplace la boîte avec son contenu', async () => {
@@ -138,6 +141,69 @@ describe('écritures et annulations', () => {
     await inventory.renameItem(loose, 'Mèche bois 10');
     await undo();
     expect(item(loose)).toMatchObject({ stock: 'ok', name: 'Mèche bois 10' });
+  });
+});
+
+describe('type d’objet', () => {
+  it('change le type en remettant l’état à zéro, et annule tout d’un coup', async () => {
+    const { loose } = await fill();
+    await inventory.setStock(loose, 'out');
+    const undo = await inventory.setKind(loose, 'tool');
+    expect(item(loose)).toMatchObject({ kind: 'tool', stock: 'ok', isOut: false });
+    await inventory.setOut(loose, true);
+    await undo();
+    expect(item(loose)).toMatchObject({ kind: 'consumable', stock: 'out', isOut: false });
+  });
+
+  it('garde le stock entre fourniture et consommable', async () => {
+    const { loose } = await fill();
+    await inventory.setStock(loose, 'low');
+    await inventory.setKind(loose, 'supply');
+    expect(item(loose)).toMatchObject({ kind: 'supply', stock: 'low' });
+  });
+
+  it('un outil redevenu consommable n’est plus « sorti », l’annulation le remet', async () => {
+    const { loose } = await fill();
+    await inventory.setKind(loose, 'tool');
+    await inventory.setOut(loose, true);
+    const undo = await inventory.setKind(loose, 'consumable');
+    expect(item(loose)).toMatchObject({ kind: 'consumable', stock: 'ok', isOut: false });
+    await undo();
+    expect(item(loose)).toMatchObject({ kind: 'tool', isOut: true });
+  });
+
+  it('un outil n’a jamais d’état de stock, ni un autre objet « sorti »', async () => {
+    const { loose } = await fill();
+    await inventory.setOut(loose, true);
+    expect(item(loose)?.isOut).toBe(false);
+    const undoStock = await inventory.setStock(loose, 'ok');
+    await inventory.setStock(loose, 'out');
+    const undoBought = await inventory.setStock(loose, 'ok');
+    await inventory.setKind(loose, 'tool');
+    await inventory.setStock(loose, 'low');
+    await undoStock();
+    await undoBought();
+    expect(item(loose)).toMatchObject({ kind: 'tool', stock: 'ok' });
+    const [first] = GARAGE.items;
+    const file = { app: 'garage-map', version: 1, lastBoxNumber: 7, ...GARAGE, items: [{ ...first, kind: 'tool', stock: 'out' }] };
+    await inventory.importJson(JSON.stringify(file));
+    expect(inventory.getSnapshot().items[0].stock).toBe('ok');
+  });
+
+  it('nom et type ensemble : une écriture, une annulation', async () => {
+    const { loose } = await fill();
+    const before = item(loose);
+    const start = (await journal()).length;
+    const listener = vi.fn();
+    inventory.subscribe(listener);
+    const undo = await inventory.renameItem(loose, 'marteau', 'tool');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(item(loose)).toMatchObject({ name: 'Marteau', kind: 'tool', category: 'tool', dimensions: [] });
+    const lines = (await journal()).slice(start);
+    expect(lines.map(({ field }) => field)).toEqual(['kind', 'name']);
+    expect(new Set(lines.map(({ clock }) => clock)).size).toBe(1);
+    await undo();
+    expect(item(loose)).toEqual(before);
   });
 });
 
@@ -197,7 +263,7 @@ describe('refus', () => {
     await refuses(inventory.addFurniture(shelves('M')), 'letter-invalid');
     await refuses(inventory.addFurniture(shelves('')), 'letter-invalid');
     await refuses(inventory.addFurniture(shelves('D', 0)), 'slot-invalid');
-    await refuses(inventory.addFurniture(shelves('D', 100)), 'slot-invalid');
+    await refuses(inventory.addFurniture(shelves('D', 41)), 'slot-invalid');
     await refuses(inventory.addFurniture(shelves('D', 2.5)), 'slot-invalid');
     await refuses(inventory.addFurniture({ ...shelves('D'), name: ' ' }), 'name-empty');
     await refuses(inventory.updateFurniture(other, shelves('B')), 'letter-taken');
@@ -214,12 +280,14 @@ describe('refus', () => {
     await refuses(inventory.removeBox(boxId), 'not-empty');
     await refuses(inventory.removeBox('?'), 'not-found');
 
-    await refuses(inventory.addItem('', false, { boxId }), 'name-empty');
-    await refuses(inventory.addItem('Vis', false, { boxId: '?' }), 'not-found');
+    await refuses(inventory.addItem('', 'consumable', { boxId }), 'name-empty');
+    await refuses(inventory.addItem('Vis', 'consumable', { boxId: '?' }), 'not-found');
     await refuses(inventory.renameItem(loose, '  '), 'name-empty');
     await refuses(inventory.moveItem(loose, { furnitureId, slot: 7 }), 'slot-invalid');
     await refuses(inventory.setStock('?', 'low'), 'not-found');
     await refuses(inventory.setOut('?', true), 'not-found');
+    await refuses(inventory.setKind('?', 'tool'), 'not-found');
+    await refuses(inventory.renameItem(loose, ' ', 'tool'), 'name-empty');
     await refuses(inventory.removeItem('?'), 'not-found');
 
     expect(inventory.getSnapshot()).toBe(before);
@@ -261,6 +329,15 @@ describe('journal', () => {
       { ...common, clock: '000000000005000.000001', field: 'deletedAt', value: '5000' },
     ]);
     expect(furnitureId).not.toBe(boxId);
+  });
+
+  it('ne journalise que ce qui ne découle pas du nom', async () => {
+    const { loose } = await fill();
+    const fields = async () => (await journal()).filter(({ entity_id }) => entity_id === loose).map(({ field }) => field);
+    expect(await fields()).toEqual(['isOut', 'kind', 'name', 'place', 'stock']);
+    await inventory.renameItem(loose, 'Vis 4 × 40');
+    expect((await fields()).slice(5)).toEqual(['name']);
+    expect(item(loose)).toMatchObject({ category: 'screw', dimensions: [{ value: 4, unit: 'mm' }, { value: 40, unit: 'mm' }] });
   });
 
   it('avance même si l’heure du téléphone recule, y compris après réouverture', async () => {
@@ -309,7 +386,7 @@ describe('écritures concurrentes', () => {
 });
 
 describe('sauvegarde', () => {
-  const backup = (changes: object = {}) => JSON.stringify({ app: 'garage-map', version: 1, ...GARAGE, ...changes });
+  const backup = (changes: object = {}) => JSON.stringify({ app: 'garage-map', version: 1, lastBoxNumber: 7, ...GARAGE, ...changes });
 
   it('fait l’aller-retour vers un autre téléphone', async () => {
     await fill();
@@ -331,12 +408,75 @@ describe('sauvegarde', () => {
     await inventory.updateFurniture(other, shelves('B'));
     await inventory.removeItem(boxed);
     await inventory.setStock(loose, 'out');
-    await inventory.addItem('Marteau', true, { furnitureId, slot: 1 });
+    await inventory.addItem('Marteau', 'tool', { furnitureId, slot: 1 });
     const start = (await journal()).length;
     await inventory.importJson(json);
     expect(inventory.getSnapshot()).toEqual(saved);
     const fields = (await journal()).slice(start).map(({ entity, field }) => `${entity}.${field}`);
     expect(fields.sort()).toEqual(['furniture.letter', 'furniture.letter', 'item.deletedAt', 'item.deletedAt', 'item.stock']);
+  });
+
+  it('tout ce que l’appli enregistre se réimporte à l’identique', async () => {
+    const names = [
+      'Tournevis PH0', 'Laine d’acier 000', '0', '0/0', '1/0', '0/2', '-0', '0,0 mm', 'M0', '1/2', '12/13', '1/2/3', '9'.repeat(400), `1${'0'.repeat(30)} mm`, '0,' + '0'.repeat(400) + '1',
+      '1e999', 'NaN', 'null', '🔧', '👨‍👩‍👧 12', '\ud83d', 'a\udd27', '"guillemets"', "l'apostrophe", '\\', '\\u0000', 'deux\nlignes', '\r\n12\t13', '{"a":1}', '$.id', "'); DROP TABLE item;--",
+      '\u200b', '\u0000', 'a\u0000b', '\ufeffBOM', 'ß', 'ŉ', 'İ', '½', '²', '１２', '…', 'x'.repeat(10_000),
+    ];
+    // Suite pseudo-aléatoire fixe : un échec se reproduit.
+    let seed = 1;
+    const next = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    const pieces = ['0', '00', '1', '12', '999', '/', '.', ',', ' ', 'm', 'mm', 'M', 'x', '×', '½', 'é', '🔩', '"', '\n', '-', 'v', 'kg', 'grain '];
+    for (let i = 0; i < 300; i++) names.push(Array.from({ length: 1 + next(8) }, () => pieces[next(pieces.length)]).join(''));
+
+    const { furnitureId } = await fill();
+    let saved = 0;
+    for (const name of names) {
+      const writes = [() => inventory.addItem(name, 'supply', { furnitureId, slot: 1 }), () => inventory.addBox(name, { furnitureId, slot: 1 }), () => inventory.updateFurniture(furnitureId, { ...shelves('B', 40), name, zone: name })];
+      for (const write of writes) {
+        await write().then(() => saved++, (error) => expect(error).toMatchObject({ code: 'name-empty' }));
+      }
+    }
+    expect(saved).toBeGreaterThan(900);
+
+    const other = openNodeDb();
+    const target = await openInventory(other, deps);
+    await target.importJson(await inventory.exportJson());
+    expect(target.getSnapshot()).toEqual(inventory.getSnapshot());
+    other.close();
+  });
+
+  it('recalcule ce qui découle du nom au lieu de croire le fichier', async () => {
+    const [first] = GARAGE.items;
+    await inventory.importJson(JSON.stringify({ app: 'garage-map', version: 1, lastBoxNumber: 7, ...GARAGE, items: [{ ...first, category: 'x', dimensions: [{ value: 0, unit: 'mm' }] }] }));
+    expect(inventory.getSnapshot().items).toEqual([first]);
+  });
+
+  it('ne redonne jamais un numéro de boîte, même sur un autre téléphone', async () => {
+    const { furnitureId } = await fill();
+    const { id } = await inventory.addBox('Deux', { furnitureId, slot: 1 });
+    await inventory.removeBox(id);
+    const json = await inventory.exportJson();
+
+    const other = openNodeDb();
+    const target = await openInventory(other, deps);
+    await target.importJson(json);
+    // Un second passage garde le numéro.
+    const again = await target.exportJson();
+    expect(JSON.parse(again).lastBoxNumber).toBe(2);
+    expect((await target.addBox('Trois', { furnitureId, slot: 1 })).number).toBe(3);
+
+    // La base est en avance sur le fichier : elle garde son numéro.
+    await target.importJson(json);
+    expect((await target.addBox('Quatre', { furnitureId, slot: 1 })).number).toBe(4);
+    other.close();
+  });
+
+  it('retient le numéro même si le fichier ne change rien d’autre', async () => {
+    await fill();
+    const file = JSON.parse(await inventory.exportJson());
+    await inventory.importJson(JSON.stringify({ ...file, lastBoxNumber: 12 }));
+    const { id } = inventory.getSnapshot().furniture[0];
+    expect((await inventory.addBox('Treize', { furnitureId: id, slot: 1 })).number).toBe(13);
   });
 
   it('importe le garage de la maquette', async () => {
@@ -362,8 +502,9 @@ describe('sauvegarde', () => {
     ['boîte inconnue', backup({ items: [{ ...first, place: { boxId: '?' } }] })],
     ['étagère inexistante', backup({ items: [{ ...first, place: { furnitureId: 'f-A', slot: 7 } }] })],
     ['deux emplacements', backup({ items: [{ ...first, place: { boxId: 'b-4', furnitureId: 'f-A', slot: 1 } }] })],
-    ['catégorie inconnue', backup({ items: [{ ...first, category: 'x' }] })],
-    ['dimension incorrecte', backup({ items: [{ ...first, dimensions: [{ value: '12', unit: 'mm' }] }] })],
+    ['type inconnu', backup({ items: [{ ...first, kind: 'x' }] })],
+    ['dernier numéro de boîte incorrect', backup({ lastBoxNumber: '7' })],
+    ['trop d’étagères', backup({ furniture: [{ ...furniture, slots: 41 }], boxes: [], items: [] })],
     ['nom vide', backup({ items: [{ ...first, name: ' ' }] })],
     ['stock inconnu', backup({ items: [{ ...first, stock: 'x' }] })],
   ])('refuse sans effet : %s', async (_, json) => {

@@ -21,10 +21,11 @@ describe('places', () => {
     expect(itemsInBox(GARAGE, 'b-4')).toHaveLength(3);
   });
 
-  it('liste les consommables à racheter, jamais les outils', () => {
+  it('liste fournitures et consommables à racheter, jamais les outils', () => {
     const tool = { ...item('Marteau'), stock: 'out' as const };
     const { out, low } = shoppingList({ ...GARAGE, items: [...GARAGE.items, tool] });
     expect([out.length, low.length]).toEqual([3, 3]);
+    expect(out.map(({ kind }) => kind)).toEqual(['consumable', 'supply', 'consumable']);
   });
 
   it('propose la première lettre libre en sautant M', () => {

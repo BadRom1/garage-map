@@ -16,6 +16,8 @@ export type Place = ShelfPlace | { boxId: string };
 
 export type Box = { id: string; number: number; name: string; place: ShelfPlace };
 
+/** Outil : on l’utilise et on le range. Fourniture : on la pose, elle reste en place. Consommable : il s’use ou se vide. */
+export type ItemKind = 'tool' | 'supply' | 'consumable';
 export type Stock = 'ok' | 'low' | 'out';
 export type Unit = 'mm' | 'cm' | 'm' | 'M';
 export type Dimension = { value: number; unit: Unit };
@@ -30,8 +32,8 @@ export type Item = {
   dimensions: Dimension[];
   /** Fractions telles quelles, par exemple "1/2". */
   fractions: string[];
-  isTool: boolean;
-  /** Consommables seulement. */
+  kind: ItemKind;
+  /** Toujours 'ok' pour un outil. */
   stock: Stock;
   /** Outils seulement : sorti de son rangement. */
   isOut: boolean;

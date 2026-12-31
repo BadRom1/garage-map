@@ -46,6 +46,33 @@ describe('search', () => {
     ['de', []],
   ])('« %s »', (query, expected) => expect(found(query)).toEqual(expected));
 
+  const withItems = (...names: string[]): Snapshot => ({
+    ...GARAGE,
+    items: names.map((name, i) => makeItem(`n${i}`, name, { furnitureId: 'f-A', slot: 1 })),
+  });
+
+  it('retrouve une clé double par chaque taille et par les deux', () => {
+    const garage = withItems('Clé plate 12/13', 'Douille carré 1/2', 'Clé plate 10/11');
+    for (const query of ['12', '13', '12/13', 'clé 13', '13 mm']) expect(found(query, garage), query).toEqual(['Clé plate 12/13']);
+    expect(found('1/2', garage)).toEqual(['Douille carré 1/2']);
+  });
+
+  it('retrouve un nom avec des zéros', () => {
+    const garage = withItems('Tournevis PH0', 'Tournevis PH2', 'Laine d’acier 000');
+    expect(found('ph0', garage)).toEqual(['Tournevis PH0']);
+    expect(found('000', garage)).toEqual(['Laine d’acier 000']);
+    expect(found('laine d’acier 000', garage)).toEqual(['Laine d’acier 000']);
+  });
+
+  it('« outils », « fournitures » et « consommables » ramènent les objets de ce type', () => {
+    const [saw, screw, glue, unknown] = withItems('Scie', 'Vis 4 × 40', 'Colle à bois', 'Truc').items;
+    const garage = { ...GARAGE, items: [saw, screw, glue, { ...unknown, kind: 'tool' as const }] };
+    for (const query of ['outils', 'outil', 'Outils']) expect(found(query, garage), query).toEqual(['Scie', 'Truc']);
+    for (const query of ['fournitures', 'fourniture', 'fournitures 40']) expect(found(query, garage), query).toEqual(['Vis 4 × 40']);
+    for (const query of ['consommables', 'consommable']) expect(found(query, garage), query).toEqual(['Colle à bois']);
+    expect(found('outils', { ...garage, items: [{ ...saw, kind: 'supply' }] })).toEqual([]);
+  });
+
   it('donne le code et la boîte de chaque objet', () => {
     const [hit] = search(GARAGE, 'molly').groups[0].hits;
     expect(hit).toMatchObject({ type: 'item', code: 'B1', box: { number: 4 } });

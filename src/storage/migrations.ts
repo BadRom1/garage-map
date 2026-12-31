@@ -28,6 +28,7 @@ const MIGRATIONS = [
     deleted_at INTEGER
   );
 
+  -- category, dimensions et fractions découlent de name.
   CREATE TABLE item (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT NOT NULL UNIQUE,
@@ -35,7 +36,7 @@ const MIGRATIONS = [
     category TEXT NOT NULL,
     dimensions TEXT NOT NULL,
     fractions TEXT NOT NULL,
-    is_tool INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('tool', 'supply', 'consumable')),
     stock TEXT NOT NULL CHECK (stock IN ('ok', 'low', 'out')),
     is_out INTEGER NOT NULL,
     furniture_id TEXT REFERENCES furniture (id),
@@ -63,7 +64,7 @@ export async function migrate(db: SqlDb): Promise<void> {
   await db.transaction(async () => {
     const [{ user_version: current }] = await db.all<{ user_version: number }>('PRAGMA user_version');
     if (current > MIGRATIONS.length) {
-      throw new Error('Cet inventaire a été créé par une version plus récente de Garage Map. Mettez l’appli à jour.');
+      throw new Error('Cet inventaire a été créé par une version plus récente de Garage Map. Mets l’appli à jour.');
     }
     for (let version = current; version < MIGRATIONS.length; version++) {
       await db.exec(MIGRATIONS[version]);
