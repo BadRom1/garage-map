@@ -4,6 +4,7 @@ import type { EntityKind } from '../domain/rules';
 import type { SyncCounts, SyncReport } from '../domain/synchronizer';
 import { failure } from './errors';
 import { CUT, type Link } from './link';
+import { exchangePhotos } from './exchangePhotos';
 import { isKey, KEY_SIZE, PROTOCOL, toHex } from './pairing';
 import type { SyncCrypto } from './ports';
 
@@ -25,6 +26,8 @@ export type Outcome = { report: SyncReport; version: VersionVector };
 type Options = {
   /** L’autre a prouvé qu’il a la clé et qu’il répond à cette connexion-ci, pas à une ancienne enregistrée. */
   onTrusted?: () => void;
+  /** L’inventaire est identique des deux côtés, et l’association confirmée. Un échec après cela ne concerne que les photos. */
+  onAgreed(outcome: Outcome): void;
   /**
    * Associe les deux téléphones à la fin de l’échange, avec une clé que `guest` tire au hasard.
    * `guest` l’enregistre avant de l’envoyer, `host` avant d’accuser réception : si l’accusé arrive, les deux l’ont ; sinon `guest` échoue.
@@ -48,8 +51,9 @@ function createCounter() {
 /**
  * Échange les lignes manquantes, chacun son tour, jusqu’à ce que les deux journaux soient identiques.
  * Un tour est fusionné en entier ou pas du tout : une coupure ne laisse rien à moitié fait.
+ * Les images qui manquent viennent ensuite, quand l’inventaire dit lesquelles.
  */
-export async function exchange(link: Link, side: Side, replica: Replica, crypto: Pick<SyncCrypto, 'randomBytes'>, { onTrusted, associate }: Options = {}): Promise<Outcome> {
+async function exchangeInventory(link: Link, side: Side, replica: Replica, crypto: Pick<SyncCrypto, 'randomBytes'>, { onTrusted, associate }: Omit<Options, 'onAgreed'>): Promise<Outcome> {
   const received = createCounter();
   const sent = createCounter();
   const nonce = [...crypto.randomBytes(NONCE_SIZE)];
@@ -122,4 +126,10 @@ export async function exchange(link: Link, side: Side, replica: Replica, crypto:
     }
   }
   throw failure('Les deux téléphones ne finissent pas de se mettre d’accord. Recommence la synchro.');
+}
+
+/** Finit quand tout est échangé, photos comprises. */
+export async function exchange(link: Link, side: Side, replica: Replica, crypto: Pick<SyncCrypto, 'randomBytes'>, { onAgreed, ...options }: Options): Promise<void> {
+  onAgreed(await exchangeInventory(link, side, replica, crypto, options));
+  await exchangePhotos(link, side, replica);
 }

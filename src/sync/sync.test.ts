@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FurnitureInput, Inventory } from '../domain/inventory';
 import type { ChangeLine, Replica } from '../domain/replica';
 import type { SyncReport } from '../domain/synchronizer';
+import { createMemoryPhotos } from '../storage/memoryPhotos';
 import { openNodeDb } from '../storage/nodeDb';
 import { openInventory } from '../storage/sqliteInventory';
 import { CHUNK, createLink } from './link';
@@ -20,7 +21,7 @@ async function openPhone(name: string): Promise<Phone> {
   cleanups.push(() => db.close());
   let ids = 0;
   let now = 1_000;
-  return openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name });
+  return openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name, photos: createMemoryPhotos() });
 }
 
 const shelves = (letter: string): FurnitureInput => ({ letter, name: 'Étagère', zone: 'Mur du fond', kind: 'shelves', slots: 6 });

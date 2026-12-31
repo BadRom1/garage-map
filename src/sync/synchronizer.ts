@@ -1,7 +1,7 @@
 import type { Association, Replica } from '../domain/replica';
 import type { SyncReport, Synchronizer } from '../domain/synchronizer';
 import { failure, stopped } from './errors';
-import { exchange } from './exchange';
+import { exchange, type Outcome } from './exchange';
 import { createLink } from './link';
 import { KEY_SIZE, readCode, toCode } from './pairing';
 import type { ByteChannel, SyncCrypto, Transport } from './ports';
@@ -27,14 +27,19 @@ export function createSynchronizer(replica: Replica, transport: Transport, crypt
       // L’appelant l’attend, mais peut-être pas encore quand elle échoue.
       report.catch(() => undefined);
 
+      let agreed: Outcome | null = null;
       const serving = serve(server, sealer, replica, crypto, {
         onTrusted: () => {
           clearTimeout(timer);
           serving.stopListening();
           onConnected();
         },
-        onDone: (outcome) => settle.resolve(outcome.report),
-        onFailed: settle.reject,
+        onAgreed: (outcome) => {
+          agreed = outcome;
+        },
+        onDone: () => settle.resolve(agreed!.report),
+        // Seules des photos manquent : elles suivront à la prochaine synchro.
+        onFailed: (error) => (agreed ? settle.resolve(agreed.report) : settle.reject(error)),
         onBroken: (error) => stop(error),
         associate: (associationKey) => associate({ key: associationKey, side: 'host' }),
       });
@@ -51,16 +56,25 @@ export function createSynchronizer(replica: Replica, transport: Transport, crypt
     scan(code) {
       let channel: ByteChannel | null = null;
       let isStopped = false;
-      const connect = async () => {
+      let agreed: Outcome | null = null;
+      const connect = async (): Promise<SyncReport> => {
         const { host, port, key } = readCode(code);
         const sealer = await crypto.importKey(key);
         channel = await transport.connect(host, port);
         try {
           if (isStopped) throw stopped();
-          const { report } = await exchange(createLink(channel, sealer, 'guest'), 'guest', replica, crypto, { associate: (associationKey) => associate({ key: associationKey, side: 'guest' }) });
-          return report;
+          await exchange(createLink(channel, sealer, 'guest'), 'guest', replica, crypto, {
+            onAgreed: (outcome) => {
+              agreed = outcome;
+            },
+            associate: (associationKey) => associate({ key: associationKey, side: 'guest' }),
+          });
+          return agreed!.report;
         } catch (error) {
-          throw isStopped ? stopped() : error;
+          if (isStopped) throw stopped();
+          // Seules des photos manquent : elles suivront à la prochaine synchro.
+          if (agreed) return agreed.report;
+          throw error;
         } finally {
           channel.close();
         }

@@ -10,6 +10,7 @@ import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { openExpoDb } from '../storage/expoDb';
+import { openExpoPhotos } from '../storage/expoPhotos';
 import { openInventory } from '../storage/sqliteInventory';
 import { androidDiscovery, createAndroidTransport } from '../sync/androidTransport';
 import { openAutoSync } from '../sync/autoSync';
@@ -18,6 +19,7 @@ import { expoCrypto } from '../sync/expoCrypto';
 import { createSynchronizer } from '../sync/synchronizer';
 import { AutoSyncHost } from '../ui/components/AutoSyncHost';
 import { Button } from '../ui/components/Button';
+import { PhotoRecovery } from '../ui/components/PhotoRecovery';
 import { ToastHost } from '../ui/components/ToastHost';
 import { Txt } from '../ui/components/Txt';
 import { InventoryProvider, type Services } from '../ui/state/InventoryProvider';
@@ -33,7 +35,7 @@ async function readPhoneId(): Promise<string | null> {
 }
 
 async function openServices(): Promise<Services> {
-  const inventory = await openInventory(await openExpoDb(), { newId: randomUUID, now: Date.now, phoneId: await readPhoneId() });
+  const inventory = await openInventory(await openExpoDb(), { newId: randomUUID, now: Date.now, phoneId: await readPhoneId(), photos: openExpoPhotos() });
   const transport = createAndroidTransport();
   const autoSync = await openAutoSync({
     replica: {
@@ -41,6 +43,11 @@ async function openServices(): Promise<Services> {
       async merge(lines) {
         if (lines.length) await quiet.wait();
         return inventory.merge(lines);
+      },
+      // Une image qui arrive remplace un dessin, de hauteur différente.
+      async addPhoto(photo, bytes) {
+        await quiet.wait();
+        return inventory.addPhoto(photo, bytes);
       },
     },
     transport,
@@ -62,6 +69,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
         <ToastHost />
         <AutoSyncHost />
+        <PhotoRecovery />
       </InventoryProvider>
     </View>
   );

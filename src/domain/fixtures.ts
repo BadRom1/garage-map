@@ -39,7 +39,7 @@ export function makeItem(id: string, name: string, place: Place, stock: Stock = 
 }
 
 const furniture: Furniture[] = FURNITURE.map(([letter, name, zone, slots], index) => ({
-  id: `f-${letter}`, letter, name, zone, slots, kind: letter === 'G' ? 'drawers' : 'shelves', position: index + 1,
+  id: `f-${letter}`, letter, name, zone, slots, kind: letter === 'G' ? 'drawers' : 'shelves', position: index + 1, photo: null,
 }));
 
 const boxes: Box[] = [

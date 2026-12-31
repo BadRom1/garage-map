@@ -7,6 +7,8 @@ export type Row = Record<string, SqlValue>;
 type Mapping<T> = {
   /** Champs journalisés ; ceux qui découlent du nom n’y sont pas. `place` n’en fait qu’un, pour qu’une fusion ne mélange jamais deux emplacements. */
   fields: readonly (keyof T & string)[];
+  /** Valeur des champs ajoutés par une migration, absents des journaux d’avant. */
+  defaults?: Partial<T>;
   columns: readonly string[];
   order: string;
   toRow(entity: T): Row;
@@ -22,10 +24,11 @@ const placeToRow = (place: Place): Row =>
 
 export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
   furniture: {
-    fields: ['letter', 'name', 'zone', 'kind', 'slots', 'position'],
-    columns: ['id', 'letter', 'name', 'zone', 'kind', 'slots', 'position'],
+    fields: ['letter', 'name', 'zone', 'kind', 'slots', 'position', 'photo'],
+    defaults: { photo: null },
+    columns: ['id', 'letter', 'name', 'zone', 'kind', 'slots', 'position', 'photo'],
     order: 'position, seq',
-    toRow: (furniture) => ({ ...furniture }),
+    toRow: (furniture) => ({ ...furniture, photo: furniture.photo && JSON.stringify(furniture.photo) }),
     fromRow: (row) => ({
       id: row.id as string,
       letter: row.letter as string,
@@ -34,6 +37,7 @@ export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
       kind: row.kind as Entities['furniture']['kind'],
       slots: row.slots as number,
       position: row.position as number,
+      photo: row.photo === null ? null : JSON.parse(row.photo as string),
     }),
   },
   box: {

@@ -1,16 +1,18 @@
 import { InventoryError, type Created, type FurnitureInput, type Inventory, type Undo } from '../domain/inventory';
 import { completeItem } from '../domain/item';
 import { cleanName, cleanText } from '../domain/names';
+import { mergeFrames, photoError, readPhoto } from '../domain/photo';
 import { MAX_BOX_NUMBER } from '../domain/places';
 import type { Association, AssociationStore, ChangeLine, Replica } from '../domain/replica';
 import { checkEntity, checkRemovable, type Entities, type EntityKind } from '../domain/rules';
 import type { ItemKind, Place, ShelfPlace, Snapshot } from '../domain/types';
-import { fromBackup, toBackup } from './backup';
+import { fromBackup, invalid, toBackup } from './backup';
 import { clockMs, nextClock } from './clock';
 import type { SqlDb } from './db';
 import { addLines, checkLines, checkVersion, readChangesSince, readVersion } from './journal';
 import { rebuild, repair } from './merge';
 import { migrate } from './migrations';
+import { fromBase64, openPhotoStore, toBase64, type PhotoFiles } from './photos';
 import { createQueue } from './queue';
 import { MAPPINGS, type Row } from './rows';
 import { complete, isSame, KINDS, save, type NewLine } from './save';
@@ -20,6 +22,7 @@ export type InventoryDeps = {
   now(): number;
   /** Propre à cette installation sur ce téléphone ; null si elle est illisible. */
   phoneId?: string | null;
+  photos: PhotoFiles;
 };
 
 const NOT_FOUND: Record<EntityKind, string> = {
@@ -80,6 +83,17 @@ async function readDeviceId(db: SqlDb, { newId, phoneId }: InventoryDeps): Promi
   return deviceId;
 }
 
+/** Une fusion peut rétablir un meuble supprimé tant qu’un autre appareil n’a pas synchronisé : on garde sa photo aussi longtemps. */
+const KEEP_MS = 90 * 24 * 3600 * 1000;
+
+async function readUsefulPhotos(db: SqlDb, now: number): Promise<Set<string>> {
+  const rows = await db.all<{ id: string }>(
+    `SELECT json_extract(photo, '$.id') AS id FROM furniture WHERE photo IS NOT NULL AND (deleted_at IS NULL OR deleted_at > ?)`,
+    [now - KEEP_MS],
+  );
+  return new Set(rows.map(({ id }) => id));
+}
+
 const LAST_BOX_NUMBER = 'last_box_number';
 
 /** Boîtes supprimées, renumérotées ou reçues et sauvegardes importées comprises : un numéro déjà écrit sur une étiquette ne resert pas. */
@@ -97,11 +111,19 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
   await migrate(db);
   const deviceId = await db.transaction(() => readDeviceId(db, deps));
 
+  // Seulement ici : une annulation peut remettre une photo remplacée, et aucune ne survit à la fermeture de l’appli.
+  const photos = await openPhotoStore(deps.photos, await readUsefulPhotos(db, deps.now()));
+
   let snapshot = await load(db);
   /** Augmente à chaque import : les annulations d’avant ne s’appliquent plus. */
   let generation = 0;
   const listeners = new Set<() => void>();
   const enqueue = createQueue();
+
+  function publish(next: Snapshot): void {
+    snapshot = next;
+    [...listeners].forEach((listener) => listener());
+  }
 
   /** Ajoute les lignes reçues, écrit, journalise et recharge dans une même transaction, puis prévient les abonnés si quelque chose a changé. */
   async function commit(write: (deletedAt: number) => Promise<NewLine[]>, received: readonly ChangeLine[] = []): Promise<void> {
@@ -117,8 +139,7 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
       return load(db);
     });
     if (!next) return;
-    snapshot = next;
-    [...listeners].forEach((listener) => listener());
+    publish(next);
   }
 
   function find<K extends EntityKind>(kind: K, id: string): Entities[K] {
@@ -195,10 +216,27 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
     addFurniture: (input) =>
       enqueue(() => {
         const position = Math.max(0, ...snapshot.furniture.map((furniture) => furniture.position)) + 1;
-        return create('furniture', { id: deps.newId(), ...cleanFurniture(input), position });
+        return create('furniture', { id: deps.newId(), ...cleanFurniture(input), position, photo: null });
       }),
     updateFurniture: (id, input) => update('furniture', id, (before) => cleanFurniture({ ...before, ...input })),
     removeFurniture: (id) => remove('furniture', id),
+
+    async setPhoto(id, { bytes, width, height }) {
+      const photo = readPhoto({ id: await deps.photos.digest(bytes), size: bytes.length, width, height, frames: {} });
+      if (!photo) throw photoError('Cette photo est illisible ou trop lourde. Essaies-en une autre.');
+      // L’image d’abord : au pire, elle reste sans meuble jusqu’à la prochaine ouverture.
+      await enqueue(() => photos.add(photo, bytes));
+      return update('furniture', id, { photo });
+    },
+    removePhoto: (id) => update('furniture', id, { photo: null }),
+    setFrames: (id, traced, edits) =>
+      update('furniture', id, ({ photo: current }) => {
+        const base = current?.id === traced.id ? current : traced;
+        const photo = readPhoto({ ...base, frames: mergeFrames(base.frames, edits) });
+        if (!photo) throw photoError('Ces cadres sont incorrects. Recommence.');
+        return { photo };
+      }),
+    getPhotoUri: (photo) => photos.uri(photo),
 
     addBox: (name, place) =>
       enqueue(async () => {
@@ -225,10 +263,24 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
     moveItem: async (id, place) => update('item', id, { place: cleanPlace(place) }),
     removeItem: (id) => remove('item', id),
 
-    exportJson: () => enqueue(async () => toBackup({ snapshot, lastBoxNumber: await readLastBoxNumber(db) }, deps.now())),
+    exportJson: () =>
+      enqueue(async () => {
+        const images: Record<string, string> = {};
+        for (const { photo } of snapshot.furniture) {
+          const bytes = photo && (await photos.read(photo));
+          if (bytes) images[photo.id] = toBase64(bytes);
+        }
+        return toBackup({ snapshot, lastBoxNumber: await readLastBoxNumber(db), images }, deps.now());
+      }),
     async importJson(json) {
-      const { snapshot: imported, lastBoxNumber } = fromBackup(json);
+      const { snapshot: imported, lastBoxNumber, images } = fromBackup(json);
+      // Toutes vérifiées avant d’en écrire une seule.
+      const received = imported.furniture.flatMap(({ photo }) => (photo && photo.id in images ? [{ photo, bytes: fromBase64(images[photo.id]) }] : []));
+      for (const { photo, bytes } of received) {
+        if (!bytes || !(await photos.matches(photo, bytes))) throw invalid('une photo est abîmée.');
+      }
       await enqueue(async () => {
+        for (const { photo, bytes } of received) await photos.add(photo, bytes!);
         await commit(async (deletedAt) => {
           const last = Math.max(lastBoxNumber, await readLastBoxNumber(db));
           await writeMeta(db, LAST_BOX_NUMBER, String(last));
@@ -259,5 +311,18 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
         const received = checkLines(lines);
         await commit(async () => [...(await rebuild(db, received)), ...(await repair(db))], received);
       }),
+
+    getMissingPhotos: async () => {
+      const missing = snapshot.furniture.flatMap(({ photo }) => (photo && !photos.uri(photo) ? [[photo.id, { id: photo.id, size: photo.size }] as const] : []));
+      return [...new Map(missing).values()];
+    },
+    readPhoto: (photo) => enqueue(() => photos.read(photo)),
+    async addPhoto(photo, bytes) {
+      if (!(await photos.matches(photo, bytes))) return false;
+      await enqueue(() => photos.add(photo, bytes));
+      // Le contenu n’a pas changé, mais les écrans peuvent maintenant montrer l’image.
+      publish({ ...snapshot });
+      return true;
+    },
   };
 }

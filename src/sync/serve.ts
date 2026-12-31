@@ -10,7 +10,9 @@ const MAX_WAITING = 16;
 type Handlers = {
   /** L’autre téléphone a fait ses preuves. */
   onTrusted(): void;
-  onDone(outcome: Outcome): void;
+  onAgreed(outcome: Outcome): void;
+  /** Tout est échangé, photos comprises. */
+  onDone(): void;
   /** L’échange avec lui a échoué. Un inconnu, ou un téléphone coupé avant d’avoir fait ses preuves, ne compte pas : on attend toujours le bon. */
   onFailed(error: unknown): void;
   /** L’écoute s’est arrêtée toute seule. */
@@ -59,8 +61,14 @@ export function serve(server: ByteServer, sealer: Sealer, replica: Replica, cryp
       on.onTrusted();
     };
     try {
-      const outcome = await exchange(createLink(channel, sealer, 'host'), 'host', replica, crypto, { onTrusted, associate: on.associate });
-      if (trusted === channel) on.onDone(outcome);
+      await exchange(createLink(channel, sealer, 'host'), 'host', replica, crypto, {
+        onTrusted,
+        onAgreed: (outcome) => {
+          if (trusted === channel) on.onAgreed(outcome);
+        },
+        associate: on.associate,
+      });
+      if (trusted === channel) on.onDone();
     } catch (error) {
       if (trusted === channel) on.onFailed(error);
     } finally {

@@ -1,4 +1,5 @@
 import type { EntityKind } from './rules';
+import type { Photo } from './types';
 
 /** Appareil -> sa plus grande horloge connue. Toutes ses lignes jusqu’à celle-ci sont connues aussi. */
 export type VersionVector = Readonly<Record<string, string>>;
@@ -15,6 +16,9 @@ export type ChangeLine = {
   value: string;
 };
 
+/** Une image, sans ses cadres. */
+export type PhotoRef = Pick<Photo, 'id' | 'size'>;
+
 /** Port de la synchro, implémenté par `src/storage`. Les refus sont des `InventoryError`. */
 export interface Replica {
   getVersion(): Promise<VersionVector>;
@@ -25,6 +29,13 @@ export interface Replica {
    * Ne modifie rien si une seule ligne est invalide.
    */
   merge(lines: readonly ChangeLine[]): Promise<void>;
+
+  /** Les images des meubles que cet appareil n’a pas, selon ses propres fichiers. */
+  getMissingPhotos(): Promise<PhotoRef[]>;
+  /** null si cet appareil n’a pas cette image, ou plus intacte : un autre l’a peut-être. */
+  readPhoto(photo: PhotoRef): Promise<Uint8Array | null>;
+  /** Faux, et rien n’est gardé, si ce n’est pas exactement cette image. */
+  addPhoto(photo: PhotoRef, bytes: Uint8Array): Promise<boolean>;
 }
 
 /** `host` attend l’autre téléphone, `guest` se connecte à lui. */

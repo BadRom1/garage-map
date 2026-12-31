@@ -16,6 +16,9 @@ export type Link = {
   send(message: unknown): Promise<void>;
   /** `timeoutMs` : attente maximale de chaque trame, pas du message entier. */
   receive(timeoutMs: number): Promise<unknown>;
+  sendBytes(bytes: Uint8Array): Promise<void>;
+  /** Au-delà de `maxSize` octets, échoue sans attendre la suite. */
+  receiveBytes(timeoutMs: number, maxSize: number): Promise<Uint8Array>;
   /** Lie toutes les trames suivantes à cette connexion : celles d’une autre, même enregistrées avec la bonne clé, sont refusées. */
   bind(session: Uint8Array): void;
 };
@@ -31,7 +34,7 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 /**
- * Messages JSON chiffrés sur un canal d’octets, coupés en trames : longueur (4 octets), puis « [1 si c’est la dernière] + morceau » scellé.
+ * Messages chiffrés, en JSON ou en octets, sur un canal d’octets, coupés en trames : longueur (4 octets), puis « [1 si c’est la dernière] + morceau » scellé.
  * Le sens et le numéro de la trame sont authentifiés : rejouée, renvoyée à son émetteur ou déplacée, elle est refusée.
  */
 export function createLink(channel: ByteChannel, sealer: Sealer, side: Side): Link {
@@ -80,13 +83,15 @@ export function createLink(channel: ByteChannel, sealer: Sealer, side: Side): Li
     });
   }
 
-  return {
+  const link: Link = {
     bind: (id) => {
       session = toHex(id);
     },
-    async send(message) {
-      const bytes = new TextEncoder().encode(JSON.stringify(message));
-      for (let start = 0; start < bytes.length; start += CHUNK) {
+    send: (message) => link.sendBytes(new TextEncoder().encode(JSON.stringify(message))),
+    receive: async (timeoutMs) => JSON.parse(new TextDecoder().decode(await link.receiveBytes(timeoutMs, MAX_MESSAGE))),
+    async sendBytes(bytes) {
+      // Même vide, un message prend une trame.
+      for (let start = 0; start === 0 || start < bytes.length; start += CHUNK) {
         const isLast = start + CHUNK >= bytes.length;
         const sealed = await sealer.seal(concat([Uint8Array.of(isLast ? 1 : 0), bytes.subarray(start, start + CHUNK)]), context(side, sent++));
         const header = new Uint8Array(HEADER);
@@ -96,18 +101,19 @@ export function createLink(channel: ByteChannel, sealer: Sealer, side: Side): Li
         });
       }
     },
-    async receive(timeoutMs) {
+    async receiveBytes(timeoutMs, maxSize) {
       const parts: Uint8Array[] = [];
       let size = 0;
       for (;;) {
         const plain = await within(timeoutMs, readFrame());
-        size += plain.length;
-        if (size > MAX_MESSAGE) throw failure('L’inventaire de l’autre téléphone est trop gros pour être synchronisé.');
+        size += plain.length - 1;
+        if (size > maxSize) throw failure('L’autre téléphone envoie trop de données d’un coup.');
         parts.push(plain.subarray(1));
-        if (plain[0] === 1) return JSON.parse(new TextDecoder().decode(concat(parts)));
+        if (plain[0] === 1) return concat(parts);
       }
     },
   };
+  return link;
 }
 
 const SEND_MS = 30_000;

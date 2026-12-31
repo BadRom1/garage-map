@@ -8,7 +8,7 @@ Deux utilisateurs, un téléphone chacun. Aucun serveur. Tout marche hors ligne.
 | Dossier | Rôle | Dépend de |
 |---|---|---|
 | `src/domain/` | Règles pures : types, analyse de texte, recherche, emplacements | rien |
-| `src/storage/` | SQLite : schéma, migrations, dépôt, export/import, journal et fusion | `domain` |
+| `src/storage/` | SQLite et fichiers des photos : schéma, migrations, dépôt, export/import, journal et fusion | `domain` |
 | `src/sync/` | Échange entre deux téléphones : QR code, synchro automatique, trames chiffrées, protocole, adaptateurs réseau et AES | `domain`, dont les interfaces `Replica` et `AssociationStore` |
 | `src/ui/` | Composants, thème, contexte React | `domain`, dont les interfaces `Inventory`, `Synchronizer` et `AutoSync` |
 | `src/app/` | Routes Expo Router, minces ; ouvre le stockage et la synchro, et les injecte dans `InventoryProvider` | `ui`, `storage`, `sync` |
@@ -48,6 +48,23 @@ Deux utilisateurs, un téléphone chacun. Aucun serveur. Tout marche hors ligne.
 26. **Déclenchement** (`autoSync.ts`) : dès que les deux applis au premier plan se voient, puis 4 secondes après une modification, celles faites entre-temps partant ensemble. Une fusion ne relance rien : on compare le vecteur de version à celui du dernier échange. Après un échec, nouvel essai après 5 s, 15 s, 1 min, puis toutes les 5 min ; un changement de Wi-Fi ou une nouvelle annonce n'attendent pas. En arrière-plan, tout s'arrête. Horloge, réseau et découverte sont injectés : les tests tournent sur de vraies connexions locales.
 27. **Fusion pendant qu'on se sert de l'appli** : sous un formulaire ouvert, l'écran garde l'inventaire d'avant (`useFrozen`), donc rien ne ferme ni ne vide la saisie ; à l'enregistrement, on apprend si l'objet n'existe plus. Une fusion automatique attend que le doigt ait quitté l'écran depuis une seconde, dix secondes au plus (`quiet.ts`). Un message ne s'affiche que pour des étiquettes en double qui viennent d'apparaître.
 28. **Formulaire d'objet** : seuls le nom ou le type changés sont enregistrés, en une seule écriture.
+
+29. **Photo d'un meuble** : un seul champ journalisé, `photo`, contient l'empreinte SHA-256 de l'image, son poids, ses dimensions et ses cadres (bords en proportions, par numéro d'étagère). « Le dernier gagne » porte donc sur le tout : les cadres d'une photo ne se retrouvent jamais sur une autre. En contrepartie, deux séries de cadres tracées en même temps sur la même photo ne se mélangent pas, la dernière reste. Des cadres manquants, ou d'étagères retirées, sont tolérés.
+30. **Images en fichiers**, nommées par leur empreinte, et non dans SQLite : l'écran les affiche sans faire passer les octets par JavaScript, et `Snapshot` reste léger. L'atomicité n'y perd rien, car une image absente doit de toute façon être tolérée (elle arrive après l'inventaire). L'image est écrite sous un nom provisoire, renommée, puis le champ est enregistré : au pire, un fichier de trop.
+31. **Nettoyage** : seulement à l'ouverture, donc sans gêner « Annuler », qui ne survit pas à la fermeture. Un fichier est gardé si un meuble l'utilise, ou un meuble supprimé depuis moins de 90 jours, qu'une fusion peut rétablir. Il ne dépend pas de ce que les autres appareils ont reçu.
+32. **Import d'une photo** (`ui/state/photo.ts`) : l'appareil photo du téléphone ou le sélecteur d'Android, par `expo-image-picker`, qui recopie les métadonnées. L'image est donc toujours redessinée par `expo-image-manipulator` : décodée en pixels, orientation appliquée, puis compressée dans un nouveau JPEG, sans position GPS. Le plus grand côté fait 1600 pixels, et l'image est réduite par paliers jusqu'à passer sous 500 Ko, sinon refusée. Les fichiers temporaires sont supprimés aussitôt, et à l'ouverture suivante s'il en reste. Si Android ferme l'appli pendant la prise de vue, un petit fichier retient le meuble et la photo est enregistrée au retour (`PhotoRecovery`).
+33. **Synchro des images** (`exchangePhotos.ts`) : après l'inventaire et l'association, sur la même connexion. Chacun son tour demande une à une les images que ses propres fichiers n'ont pas, et vérifie poids et empreinte. Une coupure ne touche ni l'inventaire ni l'association ; la synchro automatique réessaie avec les mêmes délais croissants. Une image que l'autre n'a pas est passée : l'échange réussit, et elle est redemandée au prochain, à cet appareil ou à un autre.
+34. **Sauvegarde, version 2** : les images y sont en base64. Il peut en manquer, si ce téléphone ne les a pas reçues. Une image dont l'empreinte est fausse fait refuser tout le fichier. La version 1 se lit toujours.
+35. **Photo à l'écran** : elle remplace le dessin sur la fiche du meuble, avec un bouton par étagère dessous, pour TalkBack et pour les étagères sans cadre. Le choix d'un emplacement garde le dessin, où le contenu se déplie. Pendant le tracé, seuls les cadres touchés sont enregistrés ; si une synchro a changé la photo entre-temps, l'utilisateur choisit laquelle garder.
+
+## Limites des photos
+
+- **Essais sur Android** : prise de vue, galerie, réencodage, fichiers et tracé au doigt ne sont vérifiables que sur téléphone.
+- **Restaurer une sauvegarde d'avant les photos** les retire, sur tous les téléphones après la synchro, comme pour le reste de l'inventaire.
+- **Taille** : 20 photos font au plus 10 Mo, soit 14 Mo dans la sauvegarde, préparée en mémoire. Les Réglages annoncent ce poids. La sauvegarde automatique d'Android s'arrête à 25 Mo.
+- **Image abîmée sur le disque** : elle n'est repérée, puis redemandée, que lorsqu'on la lit pour l'envoyer ou la sauvegarder. En attendant, le dessin la remplace.
+- **Image reçue d'ailleurs** : l'obtenir ne change pas le vecteur de version, donc ne déclenche pas d'échange. Elle est transmise au suivant.
+- **Android 9 et avant** : la prise de vue demande aussi l'accès au stockage, exigé par `expo-image-picker`.
 
 ## Limites de la fusion
 
