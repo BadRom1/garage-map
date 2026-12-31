@@ -27,7 +27,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  # APK d'essai, signé avec la clé de debug publique du modèle Expo : ne pas le publier.
+  # Signé avec la clé du projet si les secrets existent, sinon avec la clé de debug publique du modèle Expo : ne pas publier celui-là.
   apk:
     needs: test
     runs-on: ubuntu-latest
@@ -48,6 +48,11 @@ jobs:
       - run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
         working-directory: android
       - run: mv android/app/build/outputs/apk/release/app-release.apk garage-map.apk
+      # Les secrets ne sont donnés qu'à cette étape : ni npm ni Gradle ne les voient.
+      - run: scripts/sign-apk.sh garage-map.apk
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: garage-map-apk
