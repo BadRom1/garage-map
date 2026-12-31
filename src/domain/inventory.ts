@@ -8,18 +8,20 @@ export type FurnitureInput = Pick<Furniture, 'letter' | 'name' | 'zone' | 'kind'
 /** Port implémenté par `src/storage`. Les refus métier sont des `InventoryError`. */
 export interface Inventory {
   getSnapshot(): Snapshot;
-  /** Prévient après chaque écriture ; renvoie le désabonnement. */
+  /** Prévient après chaque écriture ou fusion ; renvoie le désabonnement. */
   subscribe(listener: () => void): () => void;
 
   addFurniture(input: FurnitureInput): Promise<Created>;
-  /** Refuse de réduire `slots` si une étagère supprimée n'est pas vide. */
-  updateFurniture(id: string, input: FurnitureInput): Promise<Undo>;
+  /** Seulement les champs donnés. Refuse de réduire `slots` si une étagère supprimée n'est pas vide. */
+  updateFurniture(id: string, input: Partial<FurnitureInput>): Promise<Undo>;
   /** Refuse si le meuble contient encore quelque chose. */
   removeFurniture(id: string): Promise<Undo>;
 
   /** Le numéro est le plus grand jamais attribué + 1. */
   addBox(name: string, place: ShelfPlace): Promise<Created & { number: number }>;
   renameBox(id: string, name: string): Promise<Undo>;
+  /** Pour départager deux boîtes de même numéro. Refuse un numéro déjà pris. */
+  setBoxNumber(id: string, number: number): Promise<Undo>;
   moveBox(id: string, place: ShelfPlace): Promise<Undo>;
   /** Refuse si la boîte n'est pas vide. */
   removeBox(id: string): Promise<Undo>;
@@ -40,7 +42,19 @@ export interface Inventory {
   importJson(json: string): Promise<void>;
 }
 
-export type InventoryErrorCode = 'letter-taken' | 'letter-invalid' | 'not-empty' | 'slot-invalid' | 'name-empty' | 'not-found' | 'backup-invalid';
+export type InventoryErrorCode =
+  | 'letter-taken'
+  | 'letter-invalid'
+  | 'number-taken'
+  | 'number-invalid'
+  | 'not-empty'
+  | 'slot-invalid'
+  | 'name-empty'
+  | 'not-found'
+  | 'changed-since'
+  | 'backup-invalid'
+  | 'sync-invalid'
+  | 'sync-failed';
 
 export class InventoryError extends Error {
   constructor(readonly code: InventoryErrorCode, message: string) {

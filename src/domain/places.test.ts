@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { GARAGE } from './fixtures';
-import { boxOf, isValidLetter, itemCode, itemsInBox, nextLetter, shelfCode, shelfContents, shoppingList } from './places';
+import { boxOf, findDuplicates, isValidLetter, itemCode, itemsInBox, nextLetter, shelfCode, shelfContents, shoppingList } from './places';
 
 const item = (name: string) => GARAGE.items.find((candidate) => candidate.name === name)!;
 
@@ -33,6 +33,14 @@ describe('places', () => {
     expect(nextLetter({ ...GARAGE, furniture: GARAGE.furniture.filter(({ letter }) => letter !== 'C') })).toBe('C');
     const all = [...'ABCDEFGHIJKLNOPQRSTUVWXYZ'].map((letter) => ({ ...GARAGE.furniture[0], letter }));
     expect(nextLetter({ ...GARAGE, furniture: all })).toBe('');
+  });
+
+  it('liste les lettres et les numéros de boîte en double', () => {
+    expect(findDuplicates(GARAGE)).toEqual({ furniture: [], boxes: [] });
+    const [a, b] = GARAGE.furniture;
+    const [box] = GARAGE.boxes;
+    const twins = { ...GARAGE, furniture: [a, b, { ...a, id: 'x' }], boxes: [...GARAGE.boxes, { ...box, id: 'y' }] };
+    expect(findDuplicates(twins)).toEqual({ furniture: [[a, { ...a, id: 'x' }]], boxes: [[box, { ...box, id: 'y' }]] });
   });
 
   it('valide les lettres', () => {

@@ -173,7 +173,7 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
 }
 
 const itemSub = (item: Item, boxNumber?: number) => (boxNumber === undefined ? '' : `Boîte ${boxNumber} · `) + itemStatus(item);
-const hitKey = (hit: SearchHit) => (hit.type === 'item' ? hit.item.id : hit.type === 'box' ? hit.box.id : hit.code);
+const hitKey = (hit: SearchHit) => (hit.type === 'item' ? hit.item.id : hit.type === 'box' ? hit.box.id : `${hit.furniture.id}:${hit.place.slot}`);
 
 function countLabel({ groups, itemCount, boxCount }: SearchResult): string {
   if (itemCount + boxCount === 0) return groups.length ? 'Rien d’inventorié à cet emplacement' : 'Aucun objet trouvé';

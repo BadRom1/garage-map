@@ -21,16 +21,23 @@ export function SettingsScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
         <Card style={styles.card}>
           <Txt size={18} weight="bold" accessibilityRole="header">
+            Synchro
+          </Txt>
+          <Txt>Met les deux téléphones d’accord quand ils sont sur le même Wi-Fi. Rien ne passe par Internet.</Txt>
+          <Button label="Synchroniser avec l’autre téléphone" big onPress={() => go(() => router.push('/synchro'))} />
+        </Card>
+        <Card style={styles.card}>
+          <Txt size={18} weight="bold" accessibilityRole="header">
             Sauvegarde
           </Txt>
-          <Txt>L’inventaire n’existe que sur ce téléphone. Garde une copie ailleurs, par exemple dans ton Drive ou dans un message à toi-même.</Txt>
+          <Txt>Aucune copie n’est gardée sur Internet. Garde une copie ailleurs, par exemple dans ton Drive ou dans un message à toi-même.</Txt>
           <Button label="Sauvegarder dans un fichier" big onPress={() => void run('backup', () => shareBackup(inventory))} />
         </Card>
         <Card style={styles.card}>
           <Txt size={18} weight="bold" accessibilityRole="header">
             Restauration
           </Txt>
-          <Txt>Remplace tout l’inventaire de ce téléphone par le contenu d’un fichier de sauvegarde.</Txt>
+          <Txt>Remplace tout l’inventaire de ce téléphone par le contenu d’un fichier de sauvegarde. L’autre téléphone suivra à la prochaine synchro.</Txt>
           <Button label="Restaurer une sauvegarde" variant="outline" big onPress={() => void run('backup', () => restoreBackup(inventory))} />
         </Card>
       </ScrollView>

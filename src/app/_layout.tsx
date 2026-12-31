@@ -3,6 +3,7 @@ import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
 import { Barlow_600SemiBold } from '@expo-google-fonts/barlow/600SemiBold';
 import { Barlow_700Bold } from '@expo-google-fonts/barlow/700Bold';
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { getAndroidId, getInstallationTimeAsync } from 'expo-application';
 import { randomUUID } from 'expo-crypto';
 import { useFonts } from 'expo-font';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
@@ -10,6 +11,9 @@ import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
 import { openExpoDb } from '../storage/expoDb';
 import { openInventory } from '../storage/sqliteInventory';
+import { createAndroidTransport } from '../sync/androidTransport';
+import { expoCrypto } from '../sync/expoCrypto';
+import { createSynchronizer } from '../sync/synchronizer';
 import { Button } from '../ui/components/Button';
 import { ToastHost } from '../ui/components/ToastHost';
 import { Txt } from '../ui/components/Txt';
@@ -18,7 +22,16 @@ import { colors } from '../ui/theme';
 
 export const unstable_settings = { anchor: '(tabs)' };
 
-const openPhoneInventory = async () => openInventory(await openExpoDb(), { newId: randomUUID, now: Date.now });
+/** Change avec le téléphone, et à chaque réinstallation : une base remise par Android peut être en retard sur la synchro. Une mise à jour ne le change pas. */
+async function readPhoneId(): Promise<string | null> {
+  const androidId = getAndroidId();
+  return androidId ? `${androidId}:${(await getInstallationTimeAsync()).getTime()}` : null;
+}
+
+async function openServices() {
+  const inventory = await openInventory(await openExpoDb(), { newId: randomUUID, now: Date.now, phoneId: await readPhoneId() });
+  return { inventory, synchronizer: createSynchronizer(inventory, createAndroidTransport(), expoCrypto) };
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({ Barlow_400Regular, Barlow_500Medium, Barlow_600SemiBold, Barlow_700Bold, BarlowCondensed_700Bold });
@@ -27,7 +40,7 @@ export default function RootLayout() {
   return (
     <View style={styles.cover}>
       <StatusBar style="light" />
-      <InventoryProvider open={openPhoneInventory}>
+      <InventoryProvider open={openServices}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
         <ToastHost />
       </InventoryProvider>

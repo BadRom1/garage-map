@@ -1,25 +1,29 @@
 import { createContext, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Inventory } from '../../domain/inventory';
+import type { Synchronizer } from '../../domain/synchronizer';
 import type { Snapshot } from '../../domain/types';
 import { Button } from '../components/Button';
 import { Txt } from '../components/Txt';
 import { colors } from '../theme';
 import { errorText } from './actions';
 
-const InventoryContext = createContext<Inventory | null>(null);
+/** Ce que `src/app` fournit à l’interface. */
+export type Services = { inventory: Inventory; synchronizer: Synchronizer };
 
-type Opening = { inventory: Inventory } | { error: string } | null;
+const ServicesContext = createContext<Services | null>(null);
+
+type Opening = { services: Services } | { error: string } | null;
 
 /** `open` vient de `src/app`, seul à connaître le stockage. Elle doit garder la même identité d'un rendu à l'autre. */
-export function InventoryProvider({ open, children }: { open: () => Promise<Inventory>; children: ReactNode }) {
+export function InventoryProvider({ open, children }: { open: () => Promise<Services>; children: ReactNode }) {
   const [opening, setOpening] = useState<Opening>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     open().then(
-      (inventory) => active && setOpening({ inventory }),
+      (services) => active && setOpening({ services }),
       (error: unknown) => active && setOpening({ error: errorText(error) }),
     );
     return () => {
@@ -46,14 +50,17 @@ export function InventoryProvider({ open, children }: { open: () => Promise<Inve
       </View>
     );
   }
-  return <InventoryContext value={opening.inventory}>{children}</InventoryContext>;
+  return <ServicesContext value={opening.services}>{children}</ServicesContext>;
 }
 
-export function useInventory(): Inventory {
-  const inventory = use(InventoryContext);
-  if (!inventory) throw new Error('InventoryProvider manquant');
-  return inventory;
+function useServices(): Services {
+  const services = use(ServicesContext);
+  if (!services) throw new Error('InventoryProvider manquant');
+  return services;
 }
+
+export const useInventory = (): Inventory => useServices().inventory;
+export const useSynchronizer = (): Synchronizer => useServices().synchronizer;
 
 export function useSnapshot(): Snapshot {
   const inventory = useInventory();

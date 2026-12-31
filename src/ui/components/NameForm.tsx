@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type KeyboardTypeOptions } from 'react-native';
 import { cleanName } from '../../domain/names';
 import type { ItemKind } from '../../domain/types';
 import { KINDS } from '../labels';
@@ -12,13 +12,14 @@ type Props = {
   submitLabel: string;
   cancelLabel: string;
   placeholder?: string;
+  keyboardType?: KeyboardTypeOptions;
   onSubmit: (name: string) => void;
   onCancel: () => void;
   children?: ReactNode;
 };
 
 /** Le bouton d'enregistrement n'apparaît que si le nom est rempli. */
-export function NameForm({ label, initial, submitLabel, cancelLabel, placeholder, onSubmit, onCancel, children }: Props) {
+export function NameForm({ label, initial, submitLabel, cancelLabel, placeholder, keyboardType, onSubmit, onCancel, children }: Props) {
   const [text, setText] = useState(initial);
   const name = cleanName(text);
   const submit = () => {
@@ -26,7 +27,7 @@ export function NameForm({ label, initial, submitLabel, cancelLabel, placeholder
   };
   return (
     <View style={styles.form}>
-      <Field label={label} value={text} onChangeText={setText} placeholder={placeholder} autoFocus returnKeyType="done" submitBehavior="submit" onSubmitEditing={submit} />
+      <Field label={label} value={text} onChangeText={setText} placeholder={placeholder} keyboardType={keyboardType} autoFocus returnKeyType="done" submitBehavior="submit" onSubmitEditing={submit} />
       {children}
       <View style={styles.actions}>
         {!!name && <Button label={submitLabel} onPress={submit} />}

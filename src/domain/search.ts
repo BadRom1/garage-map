@@ -94,15 +94,17 @@ function matchesBox(box: Box, query: ParsedText): boolean {
   );
 }
 
-/** Seuls les meubles existants ont un code : « M12 » reste un filetage. */
-function findShelf(snapshot: Snapshot, query: string): ShelfHit | null {
+/** Seuls les meubles existants ont un code : « M12 » reste un filetage. Deux meubles peuvent porter la même lettre après une fusion. */
+function findShelves(snapshot: Snapshot, query: string): ShelfHit[] {
   const match = /^([A-Z])(\d{1,2})$/.exec(query.trim().toUpperCase());
-  if (!match) return null;
+  if (!match) return [];
   const slot = Number(match[2]);
-  const furniture = snapshot.furniture.find(({ letter }) => letter === match[1]);
-  if (!furniture || slot < 1 || slot > furniture.slots) return null;
-  const place = { furnitureId: furniture.id, slot };
-  return { type: 'shelf', furniture, place, code: shelfCode(snapshot, place) };
+  return snapshot.furniture
+    .filter(({ letter, slots }) => letter === match[1] && slot >= 1 && slot <= slots)
+    .map((furniture) => {
+      const place = { furnitureId: furniture.id, slot };
+      return { type: 'shelf', furniture, place, code: shelfCode(snapshot, place) };
+    });
 }
 
 export function search(snapshot: Snapshot, query: string): SearchResult {
@@ -114,14 +116,14 @@ export function search(snapshot: Snapshot, query: string): SearchResult {
     itemCount: itemsInBox(snapshot, box.id).length,
   });
 
-  const shelf = findShelf(snapshot, query);
-  if (shelf) {
+  const shelves = findShelves(snapshot, query);
+  if (shelves.length) {
     const items = snapshot.items.filter((item) => {
       const place = shelfOf(snapshot, item);
-      return place !== null && isSamePlace(place, shelf.place);
+      return place !== null && shelves.some((shelf) => isSamePlace(place, shelf.place));
     });
-    const { boxes } = shelfContents(snapshot, shelf.place);
-    const groups: SearchGroup[] = [{ title: `Emplacement ${shelf.code}`, hits: [shelf] }];
+    const boxes = shelves.flatMap(({ place }) => shelfContents(snapshot, place).boxes);
+    const groups: SearchGroup[] = [{ title: `Emplacement ${shelves[0].code}`, hits: shelves }];
     if (items.length) groups.push({ title: 'Rangé ici', hits: items.map(toItemHit) });
     if (boxes.length) groups.push({ title: 'Boîtes', hits: boxes.map(toBoxHit) });
     return { groups, itemCount: items.length, boxCount: boxes.length };

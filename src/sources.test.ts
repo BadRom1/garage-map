@@ -13,6 +13,11 @@ const matching = (pattern: RegExp, folder = '') =>
 
 describe('règles du dépôt', () => {
   it('src/ui n’importe pas src/storage', () => expect(matching(/from '[^']*\/storage\/[^']*'/g, 'ui')).toEqual([]));
+  it('src/ui n’importe pas src/sync', () => expect(matching(/from '[^']*\/sync\/[^']*'/g, 'ui')).toEqual([]));
+  it('src/sync n’importe que src/domain', () => expect(matching(/from '\.\.\/(?!domain\/)[^']*'/g, 'sync')).toEqual([]));
+  it('src/storage n’importe que src/domain', () => expect(matching(/from '\.\.\/(?!domain\/)[^']*'/g, 'storage')).toEqual([]));
+  it('le protocole ne dépend ni de React Native ni d’Expo', () =>
+    expect(matching(/from '(?:react|expo|@expo)[^']*'/g, 'sync').map((found) => found.split(' : ')[0]).sort()).toEqual(['sync/androidTransport.ts', 'sync/expoCrypto.ts']));
   it('src/domain n’importe ni React, ni Expo, ni les autres dossiers', () =>
     expect(matching(/from '(?:react|expo|@expo|\.\.\/)[^']*'/g, 'domain')).toEqual([]));
   it('un appui qui change d’écran passe par go(), qui ignore le second appui', () =>

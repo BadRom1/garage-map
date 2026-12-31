@@ -1,4 +1,5 @@
-import { findBox, findFurniture, shelfCode } from '../domain/places';
+import { findBox, findDuplicates, findFurniture, shelfCode } from '../domain/places';
+import type { SyncCounts } from '../domain/synchronizer';
 import type { Box, Furniture, Item, ItemKind, Place, ShelfPlace, Snapshot, Stock } from '../domain/types';
 
 export const KINDS: readonly { value: ItemKind; label: string }[] = [
@@ -16,6 +17,21 @@ export const STOCKS: readonly { value: Stock; label: string }[] = [
 
 export const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+export function countsText({ furniture, box, item }: SyncCounts): string {
+  const parts = [furniture && plural(furniture, 'meuble'), box && plural(box, 'boîte'), item && plural(item, 'objet')].filter(Boolean);
+  const last = parts.pop();
+  return parts.length ? `${parts.join(', ')} et ${last}` : last || 'rien';
+}
+
+/** null s’il n’y en a pas. */
+export function duplicatesText({ furniture, boxes }: ReturnType<typeof findDuplicates>): string | null {
+  const texts = [
+    furniture.length > 0 && `Des meubles ont la même lettre : ${furniture.map(([{ letter }]) => letter).join(', ')}.`,
+    boxes.length > 0 && `Des boîtes ont le même numéro : ${boxes.map(([{ number }]) => number).join(', ')}.`,
+  ].filter(Boolean);
+  return texts.join(' ') || null;
+}
 
 export const boxTitle = (box: Box) => `Boîte ${box.number} · ${box.name}`;
 export const furnitureSubtitle = (f: Furniture) => `${f.name}, ${lowerFirst(f.zone)}`;

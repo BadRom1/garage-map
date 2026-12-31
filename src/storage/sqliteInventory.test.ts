@@ -144,6 +144,40 @@ describe('écritures et annulations', () => {
   });
 });
 
+describe('doublons', () => {
+  const twins = [{ id: 'f1', position: 1 }, { id: 'f2', position: 2 }].map((own) => ({ ...shelves('A'), ...own }));
+  const place = { furnitureId: 'f1', slot: 1 };
+  const boxes = [{ id: 'b1', number: 4, name: 'Vis', place }, { id: 'b2', number: 4, name: 'Clous', place }];
+  beforeEach(() => inventory.importJson(JSON.stringify({ app: 'garage-map', version: 1, lastBoxNumber: 7, furniture: twins, boxes, items: [] })));
+
+  it('se modifient sans changer de lettre ni de numéro, mais une lettre prise reste refusée', async () => {
+    await inventory.updateFurniture('f2', { ...shelves('A', 8), name: 'Établi' });
+    await inventory.renameBox('b2', 'Pointes');
+    await refuses(inventory.addFurniture(shelves('A')), 'letter-taken');
+    const { id } = await inventory.addFurniture(shelves('B'));
+    await refuses(inventory.updateFurniture(id, shelves('A')), 'letter-taken');
+    await inventory.updateFurniture('f2', shelves('C'));
+    await refuses(inventory.updateFurniture('f2', shelves('A')), 'letter-taken');
+  });
+
+  it('une boîte reçoit un autre numéro, qui ne resert pas ensuite', async () => {
+    for (const number of [0, 1.5, NaN, 10_000]) await refuses(inventory.setBoxNumber('b2', number), 'number-invalid');
+    await refuses(inventory.setBoxNumber('?', 5), 'not-found');
+    await inventory.setBoxNumber('b2', 4);
+    await inventory.setBoxNumber('b2', 30);
+    await refuses(inventory.setBoxNumber('b1', 30), 'number-taken');
+    const undo = await inventory.setBoxNumber('b2', 5);
+    expect((await inventory.addBox('Neuve', place)).number).toBe(31);
+    await undo();
+    expect(inventory.getSnapshot().boxes.map(({ number }) => number)).toEqual([4, 30, 31]);
+  });
+
+  it('une annulation ne reprend pas un numéro donné entre-temps', async () => {
+    const undo = await inventory.removeBox('b2');
+    await refuses(undo(), 'number-taken');
+  });
+});
+
 describe('type d’objet', () => {
   it('change le type en remettant l’état à zéro, et annule tout d’un coup', async () => {
     const { loose } = await fill();
@@ -208,6 +242,14 @@ describe('type d’objet', () => {
 });
 
 describe('annulations devenues impossibles', () => {
+  it('valeur changée depuis', async () => {
+    const { loose } = await fill();
+    const undo = await inventory.setStock(loose, 'low');
+    await inventory.setStock(loose, 'out');
+    await refuses(undo(), 'changed-since');
+    expect(item(loose)?.stock).toBe('out');
+  });
+
   it('étagère supprimée', async () => {
     const { furnitureId, loose } = await fill();
     const undo = await inventory.moveItem(loose, { furnitureId, slot: 1 });
@@ -502,9 +544,7 @@ describe('sauvegarde', () => {
     ['version future', backup({ version: 2 })],
     ['liste absente', backup({ items: undefined })],
     ['lettre interdite', backup({ furniture: [...GARAGE.furniture, { ...furniture, id: 'x', letter: 'M' }] })],
-    ['lettre en double', backup({ furniture: [...GARAGE.furniture, { ...furniture, id: 'x' }] })],
     ['identifiant en double', backup({ items: [...GARAGE.items, first] })],
-    ['numéro de boîte en double', backup({ boxes: [...GARAGE.boxes, { ...box, id: 'x' }] })],
     ['meuble inconnu', backup({ boxes: [...GARAGE.boxes, { ...box, id: 'x', number: 9, place: { furnitureId: '?', slot: 1 } }] })],
     ['boîte inconnue', backup({ items: [{ ...first, place: { boxId: '?' } }] })],
     ['étagère inexistante', backup({ items: [{ ...first, place: { furnitureId: 'f-A', slot: 7 } }] })],
@@ -521,6 +561,17 @@ describe('sauvegarde', () => {
     await refuses(inventory.importJson(json), 'backup-invalid');
     expect(inventory.getSnapshot()).toBe(before);
     expect(await journal()).toEqual(lines);
+  });
+
+  it('réimporte des lettres et des numéros de boîte en double', async () => {
+    const twins = { furniture: [...GARAGE.furniture, { ...furniture, id: 'x', position: 99 }], boxes: [box, { ...box, id: 'y' }, ...GARAGE.boxes.slice(1)] };
+    await inventory.importJson(backup(twins));
+    expect(inventory.getSnapshot()).toEqual({ ...GARAGE, ...twins });
+    const other = openNodeDb();
+    const target = await openInventory(other, deps);
+    await target.importJson(await inventory.exportJson());
+    expect(target.getSnapshot()).toEqual(inventory.getSnapshot());
+    other.close();
   });
 
   it('importe 3000 objets', async () => {

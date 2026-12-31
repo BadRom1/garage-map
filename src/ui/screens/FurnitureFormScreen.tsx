@@ -21,10 +21,11 @@ const KINDS: { value: Furniture['kind']; label: string }[] = [
   { value: 'drawers', label: 'Tiroirs' },
 ];
 
-function letterError(snapshot: Snapshot, letter: string, ownId?: string): string | null {
+function letterError(snapshot: Snapshot, letter: string, own?: Furniture | null): string | null {
+  if (letter === own?.letter) return null;
   if (letter === 'M') return 'Pas de meuble M : on le confondrait avec les filetages M6, M8…';
   if (letter && !isValidLetter(letter)) return 'Choisis une lettre de A à Z.';
-  const other = snapshot.furniture.find((f) => f.letter === letter && f.id !== ownId);
+  const other = snapshot.furniture.find((f) => f.letter === letter);
   return other ? `La lettre ${letter} est déjà prise par « ${other.name} ».` : null;
 }
 
@@ -36,15 +37,14 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
   const newLanding = useLanding();
   const existing = furnitureId ? findFurniture(snapshot, furnitureId) : null;
 
-  const [initial] = useState<FurnitureInput>(() =>
-    existing
-      ? { letter: existing.letter, name: existing.name, zone: existing.zone, kind: existing.kind, slots: existing.slots }
-      : { letter: nextLetter(snapshot), name: '', zone: snapshot.furniture.at(-1)?.zone ?? FIRST_ZONES[0], kind: 'shelves', slots: 6 },
-  );
-  const [input, setInput] = useState(initial);
+  const [blank] = useState<FurnitureInput>(() => ({ letter: nextLetter(snapshot), name: '', zone: snapshot.furniture.at(-1)?.zone ?? FIRST_ZONES[0], kind: 'shelves', slots: 6 }));
+  const initial: FurnitureInput = existing ?? blank;
+  /** Seulement ce qui a été touché ici : le reste suit le meuble, que la synchro peut changer entre-temps. */
+  const [edits, setEdits] = useState<Partial<FurnitureInput>>({});
+  const input: FurnitureInput = { letter: initial.letter, name: initial.name, zone: initial.zone, kind: initial.kind, slots: initial.slots, ...edits };
   const [submitted, setSubmitted] = useState(false);
   const [left, setLeft] = useState(false);
-  const patch = (change: Partial<FurnitureInput>) => setInput((now) => ({ ...now, ...change }));
+  const patch = (change: Partial<FurnitureInput>) => setEdits((now) => ({ ...now, ...change }));
 
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const zoneY = useRef(0);
@@ -53,7 +53,8 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
     if (zoneFocused.current) scroller.current?.scrollTo({ y: zoneY.current });
   };
 
-  const dirty = (Object.keys(initial) as (keyof FurnitureInput)[]).some((key) => input[key] !== initial[key]);
+  const changed = (Object.keys(edits) as (keyof FurnitureInput)[]).filter((key) => edits[key] !== initial[key]);
+  const dirty = changed.length > 0;
   const allowLeaving = usePreventRemove(dirty && !left, ({ repeat }) => {
     Alert.alert('Abandonner ta saisie ?', 'Ce que tu as changé ne sera pas enregistré.', [
       { text: 'Continuer la saisie', style: 'cancel' },
@@ -74,7 +75,7 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
     navigate();
   };
 
-  const badLetter = letterError(snapshot, input.letter, existing?.id);
+  const badLetter = letterError(snapshot, input.letter, existing);
   const missing = { letter: !input.letter && 'Donne une lettre à ce meuble.', name: !cleanName(input.name) && 'Donne un nom à ce meuble.', zone: !cleanName(input.zone) && 'Indique où il se trouve.' };
   const zones = [...new Set([...snapshot.furniture.map((f) => f.zone), ...FIRST_ZONES])];
 
@@ -89,7 +90,7 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
     const clean = { ...input, name: cleanName(input.name), zone: cleanName(input.zone) };
     void run('save-furniture', async () => {
       if (existing) {
-        const undo = await inventory.updateFurniture(existing.id, clean);
+        const undo = await inventory.updateFurniture(existing.id, Object.fromEntries(changed.map((key) => [key, clean[key]])));
         leave(() => router.back());
         return { text: `Meuble ${clean.letter} : modifié`, undo };
       }
