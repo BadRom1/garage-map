@@ -445,6 +445,13 @@ describe('sauvegarde', () => {
     other.close();
   });
 
+  it('nettoie les noms d’un fichier comme ceux qui sont saisis', async () => {
+    const [first] = GARAGE.items;
+    await inventory.importJson(JSON.stringify({ app: 'garage-map', version: 1, lastBoxNumber: 7, ...GARAGE, items: [{ ...first, name: ' clé\u0000de\n12 ' }] }));
+    expect(inventory.getSnapshot().items[0]).toMatchObject({ name: 'Clé de 12', category: 'wrench', dimensions: [{ value: 12, unit: 'mm' }] });
+    await refuses(inventory.addItem('\u0000', 'supply', first.place), 'name-empty');
+  });
+
   it('recalcule ce qui découle du nom au lieu de croire le fichier', async () => {
     const [first] = GARAGE.items;
     await inventory.importJson(JSON.stringify({ app: 'garage-map', version: 1, lastBoxNumber: 7, ...GARAGE, items: [{ ...first, category: 'x', dimensions: [{ value: 0, unit: 'mm' }] }] }));

@@ -6,22 +6,23 @@ import { EmptyCard } from '../components/Rows';
 import { Header, Screen } from '../components/Screen';
 import { plural } from '../labels';
 import { useSnapshot } from '../state/InventoryProvider';
-import { useOpen } from '../state/navigation';
+import { useGo, useOpen } from '../state/navigation';
 import { colors } from '../theme';
 
 export function GarageScreen() {
   const snapshot = useSnapshot();
   const router = useRouter();
   const open = useOpen();
+  const { go } = useGo();
   const count = snapshot.furniture.length;
-  const addFurniture = () => router.push('/meuble/formulaire');
+  const addFurniture = () => go(() => router.push('/meuble/formulaire'));
 
   return (
     <Screen>
       <Header
         title="Le garage"
         sub={count ? `${plural(count, 'meuble')}, rangé${count > 1 ? 's' : ''} par mur` : 'Aucun meuble pour l’instant'}
-        right={<IconButton icon="settings" label="Réglages et sauvegarde" color={colors.white} onPress={() => router.push('/reglages')} />}
+        right={<IconButton icon="settings" label="Réglages et sauvegarde" color={colors.white} onPress={() => go(() => router.push('/reglages'))} />}
       />
       <ScrollView contentContainerStyle={styles.content}>
         {count === 0 ? (

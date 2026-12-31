@@ -1,10 +1,7 @@
-import { randomUUID } from 'expo-crypto';
 import { createContext, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Inventory } from '../../domain/inventory';
 import type { Snapshot } from '../../domain/types';
-import { openExpoDb } from '../../storage/expoDb';
-import { openInventory } from '../../storage/sqliteInventory';
 import { Button } from '../components/Button';
 import { Txt } from '../components/Txt';
 import { colors } from '../theme';
@@ -14,22 +11,21 @@ const InventoryContext = createContext<Inventory | null>(null);
 
 type Opening = { inventory: Inventory } | { error: string } | null;
 
-export function InventoryProvider({ children }: { children: ReactNode }) {
+/** `open` vient de `src/app`, seul à connaître le stockage. Elle doit garder la même identité d'un rendu à l'autre. */
+export function InventoryProvider({ open, children }: { open: () => Promise<Inventory>; children: ReactNode }) {
   const [opening, setOpening] = useState<Opening>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    openExpoDb()
-      .then((db) => openInventory(db, { newId: randomUUID, now: Date.now }))
-      .then(
-        (inventory) => active && setOpening({ inventory }),
-        (error: unknown) => active && setOpening({ error: errorText(error) }),
-      );
+    open().then(
+      (inventory) => active && setOpening({ inventory }),
+      (error: unknown) => active && setOpening({ error: errorText(error) }),
+    );
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, open]);
 
   if (!opening) return <View style={styles.cover} />;
   if ('error' in opening) {

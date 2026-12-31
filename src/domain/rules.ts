@@ -1,4 +1,5 @@
 import { InventoryError } from './inventory';
+import { cleanText } from './names';
 import { findBox, findFurniture, isValidLetter, itemsInBox, MAX_SLOTS } from './places';
 import type { Box, Furniture, Item, Place, Snapshot } from './types';
 
@@ -8,7 +9,7 @@ export type EntityKind = keyof Entities;
 const slotWord = (furniture: Furniture) => (furniture.kind === 'drawers' ? 'de tiroir' : 'd’étagère');
 
 function checkName(name: string): void {
-  if (!name.trim()) throw new InventoryError('name-empty', 'Le nom ne peut pas être vide.');
+  if (!cleanText(name)) throw new InventoryError('name-empty', 'Le nom ne peut pas être vide.');
 }
 
 function checkPlace(snapshot: Snapshot, place: Place): void {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors } from '../theme';
 import { Button, ripple } from './Button';
@@ -48,8 +48,8 @@ export function PlaceRow({ name, sub, code, onPress, first, last }: PlaceRowProp
   );
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.card, style]}>{children}</View>;
+export function Card({ children, style, ref }: { children: ReactNode; style?: StyleProp<ViewStyle>; ref?: Ref<ComponentRef<typeof View>> }) {
+  return <View ref={ref} style={[styles.card, style]}>{children}</View>;
 }
 
 export function EmptyCard({ title, text, action, onPress }: { title: string; text: string; action: string; onPress: () => void }) {

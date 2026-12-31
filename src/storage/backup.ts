@@ -1,5 +1,6 @@
 import { InventoryError } from '../domain/inventory';
 import { completeItem } from '../domain/item';
+import { cleanName, cleanText } from '../domain/names';
 import { checkEntity } from '../domain/rules';
 import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot } from '../domain/types';
 
@@ -58,8 +59,8 @@ function readFurniture(value: unknown, index: number): Furniture {
   return {
     id: fields.id('id'),
     letter: fields.text('letter'),
-    name: fields.text('name'),
-    zone: fields.text('zone'),
+    name: cleanName(fields.text('name')),
+    zone: cleanText(fields.text('zone')),
     kind: fields.oneOf('kind', ['shelves', 'drawers']),
     slots: fields.count('slots'),
     position: fields.number('position'),
@@ -69,7 +70,7 @@ function readFurniture(value: unknown, index: number): Furniture {
 function readBox(value: unknown, index: number): Box {
   const label = `boîte n° ${index + 1}`;
   const fields = reader(value, label);
-  return { id: fields.id('id'), number: fields.count('number'), name: fields.text('name'), place: readShelf(fields.raw('place'), label) };
+  return { id: fields.id('id'), number: fields.count('number'), name: cleanName(fields.text('name')), place: readShelf(fields.raw('place'), label) };
 }
 
 function readItem(value: unknown, index: number): Item {
@@ -77,7 +78,7 @@ function readItem(value: unknown, index: number): Item {
   const fields = reader(value, label);
   return completeItem({
     id: fields.id('id'),
-    name: fields.text('name'),
+    name: cleanName(fields.text('name')),
     kind: fields.oneOf('kind', ['tool', 'supply', 'consumable']),
     stock: fields.oneOf('stock', ['ok', 'low', 'out']),
     isOut: fields.flag('isOut'),

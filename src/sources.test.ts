@@ -15,5 +15,7 @@ describe('règles du dépôt', () => {
   it('src/ui n’importe pas src/storage', () => expect(matching(/from '[^']*\/storage\/[^']*'/g, 'ui')).toEqual([]));
   it('src/domain n’importe ni React, ni Expo, ni les autres dossiers', () =>
     expect(matching(/from '(?:react|expo|@expo|\.\.\/)[^']*'/g, 'domain')).toEqual([]));
+  it('un appui qui change d’écran passe par go(), qui ignore le second appui', () =>
+    expect(matching(/\bon[A-Z]\w*=\{\(\w*\) => router\.\w+/g)).toEqual([]));
   it('l’appli tutoie', () => expect(matching(/(?<![\p{L}])(?:vous|votre|vos|(?!(?:chez|assez|nez|rez)(?!\p{L}))\p{L}+ez)(?!\p{L})/giu)).toEqual([]));
 });

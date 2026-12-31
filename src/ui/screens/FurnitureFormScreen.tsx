@@ -1,24 +1,21 @@
 import { usePreventRemove, useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FurnitureInput } from '../../domain/inventory';
-import { findFurniture, isValidLetter, nextLetter } from '../../domain/places';
+import { cleanName } from '../../domain/names';
+import { findFurniture, isValidLetter, MAX_SLOTS, nextLetter } from '../../domain/places';
 import type { Furniture, Snapshot } from '../../domain/types';
 import { Button, IconButton, Options, ripple } from '../components/Button';
 import { Field } from '../components/Field';
-import { Header, Screen } from '../components/Screen';
+import { Footer, Header, Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
-import { capital, slotWord } from '../labels';
+import { slotWord } from '../labels';
 import { run } from '../state/actions';
-import { useKeyboardShown } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
-import { useOpen } from '../state/navigation';
+import { shelfHref, useGo, useLanding } from '../state/navigation';
 import { colors, TOUCH } from '../theme';
 
 const FIRST_ZONES = ['Mur de gauche', 'Mur du fond', 'Mur de droite'];
-/** Au-delà, le dessin du meuble devient illisible sur un téléphone. */
-const MAX_DRAWN_SLOTS = 12;
 const KINDS: { value: Furniture['kind']; label: string }[] = [
   { value: 'shelves', label: 'Étagères' },
   { value: 'drawers', label: 'Tiroirs' },
@@ -35,8 +32,8 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
   const snapshot = useSnapshot();
   const inventory = useInventory();
   const router = useRouter();
-  const open = useOpen();
-  const { bottom } = useSafeAreaInsets();
+  const { go, isHere } = useGo();
+  const newLanding = useLanding();
   const existing = furnitureId ? findFurniture(snapshot, furnitureId) : null;
 
   const [initial] = useState<FurnitureInput>(() =>
@@ -55,7 +52,6 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
   const revealZone = () => {
     if (zoneFocused.current) scroller.current?.scrollTo({ y: zoneY.current });
   };
-  useKeyboardShown(revealZone);
 
   const dirty = (Object.keys(initial) as (keyof FurnitureInput)[]).some((key) => input[key] !== initial[key]);
   const allowLeaving = usePreventRemove(dirty && !left, ({ repeat }) => {
@@ -72,15 +68,17 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
     ]);
   });
   const leave = (navigate: () => void) => {
+    if (!isHere()) return;
     setLeft(true);
     allowLeaving();
     navigate();
   };
 
   const badLetter = letterError(snapshot, input.letter, existing?.id);
-  const missing = { letter: !input.letter && 'Donne une lettre à ce meuble.', name: !input.name.trim() && 'Donne un nom à ce meuble.', zone: !input.zone.trim() && 'Indique où il se trouve.' };
+  const missing = { letter: !input.letter && 'Donne une lettre à ce meuble.', name: !cleanName(input.name) && 'Donne un nom à ce meuble.', zone: !cleanName(input.zone) && 'Indique où il se trouve.' };
   const zones = [...new Set([...snapshot.furniture.map((f) => f.zone), ...FIRST_ZONES])];
-  const maxSlots = Math.max(MAX_DRAWN_SLOTS, initial.slots);
+
+  const addSlots = (n: number) => patch({ slots: Math.min(MAX_SLOTS, Math.max(1, input.slots + n)) });
 
   const save = () => {
     setSubmitted(true);
@@ -88,7 +86,7 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
       scroller.current?.scrollTo({ y: badLetter || missing.letter || missing.name ? 0 : zoneY.current });
       return;
     }
-    const clean = { ...input, name: capital(input.name.trim()), zone: capital(input.zone.trim()) };
+    const clean = { ...input, name: cleanName(input.name), zone: cleanName(input.zone) };
     void run('save-furniture', async () => {
       if (existing) {
         const undo = await inventory.updateFurniture(existing.id, clean);
@@ -96,8 +94,8 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
         return { text: `Meuble ${clean.letter} : modifié`, undo };
       }
       const { id, undo } = await inventory.addFurniture(clean);
-      const { token, leave: closeCreated } = open.newLanding();
-      leave(() => router.replace({ pathname: '/meuble/[id]', params: { id, etagere: '1', jeton: token } }));
+      const { token, leave: closeCreated } = newLanding();
+      leave(() => router.replace(shelfHref({ furnitureId: id, slot: 1 }, undefined, token)));
       return { text: `Meuble ${clean.letter} : créé`, undo, restore: closeCreated };
     });
   };
@@ -111,8 +109,9 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
 
   return (
     <Screen>
-      <Header title={existing ? `Modifier le meuble ${existing.letter}` : 'Ajouter un meuble'} onBack={() => router.back()} />
-      <ScrollView ref={scroller} contentContainerStyle={[styles.content, { paddingBottom: bottom + 108 }]} keyboardShouldPersistTaps="handled">
+      <Header title={existing ? `Modifier le meuble ${existing.letter}` : 'Ajouter un meuble'} onBack={() => go(() => router.back())} />
+      {/* Le clavier réduit la partie qui défile : on y ramène alors le champ « Mur ou zone ». */}
+      <ScrollView ref={scroller} onLayout={revealZone} style={styles.fill} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Field
           label="Lettre du meuble"
           value={input.letter}
@@ -176,24 +175,27 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
         <View style={styles.group}>
           <Txt weight="semibold">Combien ?</Txt>
           <View style={styles.stepper}>
-            <IconButton icon="minus" label={`Moins, ${slotWord(input, input.slots)}`} style={styles.step} onPress={() => patch({ slots: Math.max(1, input.slots - 1) })} />
+            <IconButton icon="minus" label={`Moins, ${slotWord(input, input.slots)}`} style={styles.step} onPress={() => addSlots(-1)} onLongPress={() => addSlots(-10)} />
             <Txt size={24} weight="bold" accessibilityLiveRegion="polite" style={styles.count}>
               {slotWord(input, input.slots)}
             </Txt>
-            <IconButton icon="plus" label={`Plus, ${slotWord(input, input.slots)}`} style={styles.step} onPress={() => patch({ slots: Math.min(maxSlots, input.slots + 1) })} />
+            <IconButton icon="plus" label={`Plus, ${slotWord(input, input.slots)}`} style={styles.step} onPress={() => addSlots(1)} onLongPress={() => addSlots(10)} />
           </View>
           <Txt size={15} color={colors.muted}>
-            Le numéro 1 est tout en haut. {maxSlots} au maximum.
+            Le numéro 1 est tout en haut. {MAX_SLOTS} au maximum. Un appui long compte pour 10.
           </Txt>
         </View>
-        <Button label={existing ? 'Enregistrer' : 'Créer le meuble'} big onPress={save} />
         {existing && <Button label="Supprimer le meuble" variant="outline" onPress={() => remove(existing)} />}
       </ScrollView>
+      <Footer atBottom>
+        <Button label={existing ? 'Enregistrer' : 'Créer le meuble'} big onPress={save} />
+      </Footer>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   content: { gap: 20, padding: 16 },
   group: { gap: 8 },
   letter: { width: 84, textAlign: 'center', fontSize: 24 },

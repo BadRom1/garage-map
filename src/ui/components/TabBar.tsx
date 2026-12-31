@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKeyboardTop } from '../state/hooks';
+import { useKeyboardOpen } from '../state/hooks';
+import { useGo } from '../state/navigation';
 import { session } from '../state/session';
 import { colors, TAB_BAR_HEIGHT } from '../theme';
 import { ripple } from './Button';
@@ -20,9 +21,10 @@ const TABS: { name: TabName; href: '/' | '/garage' | '/ajouter' | '/racheter'; l
 /** `stacked` : affichée par un écran posé au-dessus des onglets, qu'il faut alors refermer. */
 export function TabBar({ active, stacked }: { active: TabName; stacked?: boolean }) {
   const router = useRouter();
+  const { go, isHere } = useGo();
   const { bottom } = useSafeAreaInsets();
-  const keyboardTop = useKeyboardTop();
-  if (keyboardTop !== null) return null;
+  const isKeyboardOpen = useKeyboardOpen();
+  if (isKeyboardOpen) return null;
   return (
     <View accessibilityRole="tablist" accessibilityLabel="Navigation principale" style={[styles.bar, { paddingBottom: bottom }]}>
       {TABS.map(({ name, href, label, icon }) => {
@@ -36,9 +38,13 @@ export function TabBar({ active, stacked }: { active: TabName; stacked?: boolean
             android_ripple={ripple}
             style={[styles.tab, selected && styles.selected]}
             onPress={() => {
-              if (name === 'index') session.set({ query: '' });
-              if (stacked) router.dismissTo(href);
-              else router.navigate(href);
+              const show = (navigate: () => void) => {
+                if (name === 'index') session.set({ query: '' });
+                navigate();
+              };
+              if (stacked) go(() => show(() => router.dismissTo(href)));
+              // Passer vite d'un onglet à l'autre n'empile rien : pas de délai.
+              else if (isHere()) show(() => router.navigate(href));
             }}>
             <Icon name={icon} color={color} width={2.2} />
             <Txt size={14} weight="semibold" color={color} maxFontSizeMultiplier={1.3} numberOfLines={1}>

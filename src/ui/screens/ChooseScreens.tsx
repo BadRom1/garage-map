@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { findBox, findFurniture, shelfCode, shelfContents } from '../../domain/places';
+import { findBox, findFurniture, isSamePlace, shelfCode, shelfContents } from '../../domain/places';
 import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot } from '../../domain/types';
 import { Button } from '../components/Button';
 import { FurnitureDrawing } from '../components/FurnitureDrawing';
@@ -10,11 +10,11 @@ import { FurnitureGrid } from '../components/FurnitureGrid';
 import { ChoiceBanner, FurnitureHeader, Header, Screen } from '../components/Screen';
 import { TabBar } from '../components/TabBar';
 import { Txt } from '../components/Txt';
-import { plural, resolvePlace, sameShelf, shelfPhrase } from '../labels';
+import { plural, resolvePlace, shelfPhrase } from '../labels';
 import { run } from '../state/actions';
 import { useBack } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
-import { useOpen } from '../state/navigation';
+import { shelfHref, useGo, useLanding } from '../state/navigation';
 import { session } from '../state/session';
 import { colors } from '../theme';
 
@@ -39,12 +39,13 @@ function Banner({ params, snapshot, onCancel }: { params: ChoiceParams; snapshot
 export function ChooseFurnitureScreen({ params }: { params: ChoiceParams }) {
   const snapshot = useSnapshot();
   const router = useRouter();
+  const { go } = useGo();
   return (
     <Screen>
-      <Banner params={params} snapshot={snapshot} onCancel={() => router.back()} />
+      <Banner params={params} snapshot={snapshot} onCancel={() => go(() => router.back())} />
       <Header title="Le garage" sub={plural(snapshot.furniture.length, 'meuble')} atTop={false} />
       <ScrollView contentContainerStyle={styles.content}>
-        <FurnitureGrid snapshot={snapshot} onOpen={(f) => router.push({ pathname: '/choisir/[id]', params: { id: f.id, ...params } })} />
+        <FurnitureGrid snapshot={snapshot} onOpen={(f) => go(() => router.push({ pathname: '/choisir/[id]', params: { id: f.id, ...params } }))} />
       </ScrollView>
       <TabBar active="garage" stacked />
     </Screen>
@@ -55,7 +56,8 @@ export function ChooseShelfScreen({ furnitureId, params }: { furnitureId: string
   const snapshot = useSnapshot();
   const inventory = useInventory();
   const router = useRouter();
-  const open = useOpen();
+  const { go, isHere } = useGo();
+  const newLanding = useLanding();
   const [choiceSlot, setChoiceSlot] = useState<number | null>(null);
   useBack(choiceSlot !== null, () => setChoiceSlot(null));
 
@@ -65,7 +67,7 @@ export function ChooseShelfScreen({ furnitureId, params }: { furnitureId: string
   if (!furniture) {
     return (
       <Screen>
-        <Banner params={params} snapshot={snapshot} onCancel={close} />
+        <Banner params={params} snapshot={snapshot} onCancel={() => go(close)} />
         <View style={styles.content}>
           <Txt>Ce meuble n’existe plus.</Txt>
         </View>
@@ -87,10 +89,11 @@ export function ChooseShelfScreen({ furnitureId, params }: { furnitureId: string
       if (!spot || !moved) throw new Error('cet objet ou cet emplacement n’existe plus.');
       const undo = item ? await inventory.moveItem(item.id, target) : await inventory.moveBox(moved.id, spot.shelf);
       const text = item ? `${item.name} : rangé en ${spot.where}` : `Boîte ${box!.number} : rangée en ${spot.code}`;
+      if (!isHere()) return { text, undo };
       close();
-      if (from && sameShelf(from.shelf, spot.shelf)) return { text, undo };
-      const { token, leave } = open.newLanding();
-      open.shelf(spot.shelf, item?.id, token);
+      if (from && isSamePlace(from.shelf, spot.shelf)) return { text, undo };
+      const { token, leave } = newLanding();
+      router.push(shelfHref(spot.shelf, item?.id, token));
       return { text, undo, restore: leave };
     });
   };
@@ -104,15 +107,15 @@ export function ChooseShelfScreen({ furnitureId, params }: { furnitureId: string
 
   return (
     <Screen>
-      <Banner params={params} snapshot={snapshot} onCancel={close} />
-      <FurnitureHeader furniture={furniture} all={snapshot.furniture} onBack={() => router.back()} atTop={false} />
+      <Banner params={params} snapshot={snapshot} onCancel={() => go(close)} />
+      <FurnitureHeader furniture={furniture} all={snapshot.furniture} onBack={() => go(() => router.back())} atTop={false} />
       <ScrollView contentContainerStyle={styles.content}>
         <FurnitureDrawing
           snapshot={snapshot}
           furniture={furniture}
           litSlot={choiceSlot}
-          onPick={pick}
-          below={(slot) => slot === choiceSlot && <ShelfOrBox snapshot={snapshot} furniture={furniture} shelf={{ furnitureId, slot }} onPick={place} />}
+          onPick={(picked) => go(() => pick(picked))}
+          below={(slot) => slot === choiceSlot && <ShelfOrBox snapshot={snapshot} furniture={furniture} shelf={{ furnitureId, slot }} onPick={(target) => go(() => place(target))} />}
         />
       </ScrollView>
       <TabBar active="garage" stacked />

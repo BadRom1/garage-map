@@ -1,5 +1,6 @@
 import { InventoryError, type Created, type FurnitureInput, type Inventory, type Undo } from '../domain/inventory';
 import { completeItem } from '../domain/item';
+import { cleanName, cleanText } from '../domain/names';
 import { checkEntity, checkRemovable, type Entities, type EntityKind } from '../domain/rules';
 import type { ItemKind, Place, ShelfPlace, Snapshot } from '../domain/types';
 import { fromBackup, toBackup } from './backup';
@@ -17,16 +18,10 @@ const NOT_FOUND: Record<EntityKind, string> = {
   item: 'Cet objet n’existe plus.',
 };
 
-/** « clé de 12 » devient « Clé de 12 ». */
-function cleanName(name: string): string {
-  const trimmed = name.trim();
-  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
-}
-
 const cleanFurniture = ({ letter, name, zone, kind, slots }: FurnitureInput): FurnitureInput => ({
   letter: letter.trim().toUpperCase(),
   name: cleanName(name),
-  zone: zone.trim(),
+  zone: cleanText(zone),
   kind,
   slots,
 });

@@ -8,14 +8,16 @@ import { Txt } from '../components/Txt';
 import { run } from '../state/actions';
 import { restoreBackup, shareBackup } from '../state/backup';
 import { useInventory } from '../state/InventoryProvider';
+import { useGo } from '../state/navigation';
 
 export function SettingsScreen() {
   const inventory = useInventory();
   const router = useRouter();
+  const { go } = useGo();
   const { bottom } = useSafeAreaInsets();
   return (
     <Screen>
-      <Header title="Réglages" onBack={() => router.back()} />
+      <Header title="Réglages" onBack={() => go(() => router.back())} />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottom + 24 }]}>
         <Card style={styles.card}>
           <Txt size={18} weight="bold" accessibilityRole="header">

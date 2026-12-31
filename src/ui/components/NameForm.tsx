@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { capital } from '../labels';
-import { Button } from './Button';
+import { cleanName } from '../../domain/names';
+import type { ItemKind } from '../../domain/types';
+import { KINDS } from '../labels';
+import { Button, Options } from './Button';
 import { Field } from './Field';
 
 type Props = {
@@ -12,23 +14,36 @@ type Props = {
   placeholder?: string;
   onSubmit: (name: string) => void;
   onCancel: () => void;
+  children?: ReactNode;
 };
 
 /** Le bouton d'enregistrement n'apparaît que si le nom est rempli. */
-export function NameForm({ label, initial, submitLabel, cancelLabel, placeholder, onSubmit, onCancel }: Props) {
+export function NameForm({ label, initial, submitLabel, cancelLabel, placeholder, onSubmit, onCancel, children }: Props) {
   const [text, setText] = useState(initial);
-  const name = capital(text.trim());
+  const name = cleanName(text);
   const submit = () => {
     if (name) onSubmit(name);
   };
   return (
     <View style={styles.form}>
       <Field label={label} value={text} onChangeText={setText} placeholder={placeholder} autoFocus returnKeyType="done" submitBehavior="submit" onSubmitEditing={submit} />
+      {children}
       <View style={styles.actions}>
         {!!name && <Button label={submitLabel} onPress={submit} />}
         <Button label="Annuler" variant="link" accessibilityLabel={cancelLabel} onPress={onCancel} />
       </View>
     </View>
+  );
+}
+
+type ItemFormProps = { name: string; kind: ItemKind; onSubmit: (name: string, kind: ItemKind) => void; onCancel: () => void };
+
+export function ItemForm({ name, kind: initialKind, onSubmit, onCancel }: ItemFormProps) {
+  const [kind, setKind] = useState(initialKind);
+  return (
+    <NameForm label="Nom de l’objet" initial={name} submitLabel="Enregistrer" cancelLabel="Annuler la modification" onSubmit={(newName) => onSubmit(newName, kind)} onCancel={onCancel}>
+      <Options about="Type d’objet" options={KINDS} value={kind} onChange={setKind} />
+    </NameForm>
   );
 }
 

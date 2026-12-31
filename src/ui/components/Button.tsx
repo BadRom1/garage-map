@@ -38,9 +38,11 @@ export function Button({ label, onPress, variant = 'primary', accessibilityLabel
   );
 }
 
-export function IconButton({ icon, label, onPress, color, size = 24, style }: { icon: IconName; label: string; onPress: () => void; color?: string; size?: number; style?: StyleProp<ViewStyle> }) {
+type IconButtonProps = { icon: IconName; label: string; onPress: () => void; onLongPress?: () => void; color?: string; size?: number; style?: StyleProp<ViewStyle> };
+
+export function IconButton({ icon, label, onPress, onLongPress, color, size = 24, style }: IconButtonProps) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} android_ripple={{ ...ripple, borderless: true, radius: 24 }} style={[styles.icon, style]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityLabel={label} android_ripple={{ ...ripple, borderless: true, radius: 24 }} style={[styles.icon, style]}>
       <Icon name={icon} color={color} size={size} />
     </Pressable>
   );
@@ -48,7 +50,8 @@ export function IconButton({ icon, label, onPress, color, size = 24, style }: { 
 
 type OptionsProps<T> = {
   options: readonly { value: T; label: string }[];
-  value: T;
+  /** null : rien n'est encore choisi. */
+  value: T | null;
   onChange: (value: T) => void;
   /** Ce que l'on règle, lu avant chaque choix par TalkBack. */
   about: string;
@@ -88,7 +91,8 @@ const styles = StyleSheet.create({
   label: { textAlign: 'center' },
   underline: { textDecorationLine: 'underline' },
   icon: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  options: { flexDirection: 'row', gap: 6 },
-  option: { flex: 1, minHeight: TOUCH, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  // Chaque choix prend la largeur de son texte, et passe à la ligne si le texte est agrandi.
+  option: { flexGrow: 1, minWidth: TOUCH, minHeight: TOUCH, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   optionOn: { backgroundColor: colors.ink, borderWidth: 1, borderColor: colors.ink },
 });

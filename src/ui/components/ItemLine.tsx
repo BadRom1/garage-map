@@ -1,10 +1,10 @@
 import { Pressable, StyleSheet, View } from 'react-native';
-import type { Item, Stock } from '../../domain/types';
+import type { Item, ItemKind, Stock } from '../../domain/types';
 import { itemStatus, STOCKS } from '../labels';
 import { colors } from '../theme';
 import { Button, Options, ripple } from './Button';
 import { Icon } from './Icon';
-import { NameForm } from './NameForm';
+import { ItemForm } from './NameForm';
 import { blockEdge } from './Rows';
 import { Txt } from './Txt';
 
@@ -24,7 +24,7 @@ type Props = {
   onOut: (isOut: boolean) => void;
   onMove: () => void;
   onStartRename: () => void;
-  onRename: (name: string) => void;
+  onRename: (name: string, kind: ItemKind) => void;
   onCancelRename: () => void;
   onRemove: () => void;
 };
@@ -43,19 +43,21 @@ export function ItemLine({ item, open, renaming, first, last, ...on }: Props) {
       </Pressable>
       {open && (
         <View style={styles.details}>
-          {item.isTool ? (
-            <Options about={item.name} options={WHEREABOUTS} value={item.isOut} onChange={on.onOut} />
-          ) : (
-            <Options about={item.name} options={STOCKS} value={item.stock} onChange={on.onStock} />
-          )}
           {renaming ? (
-            <NameForm label="Nom de l’objet" initial={item.name} submitLabel="Enregistrer" cancelLabel="Annuler la modification" onSubmit={on.onRename} onCancel={on.onCancelRename} />
+            <ItemForm name={item.name} kind={item.kind} onSubmit={on.onRename} onCancel={on.onCancelRename} />
           ) : (
-            <View style={styles.actions}>
-              <Button label="Ranger ailleurs" variant="link" accessibilityLabel={`Ranger ailleurs : ${item.name}`} onPress={on.onMove} />
-              <Button label="Modifier" variant="link" accessibilityLabel={`Modifier : ${item.name}`} onPress={on.onStartRename} />
-              <Button label="Supprimer" variant="link" accessibilityLabel={`Supprimer : ${item.name}`} onPress={on.onRemove} />
-            </View>
+            <>
+              {item.kind === 'tool' ? (
+                <Options about={item.name} options={WHEREABOUTS} value={item.isOut} onChange={on.onOut} />
+              ) : (
+                <Options about={item.name} options={STOCKS} value={item.stock} onChange={on.onStock} />
+              )}
+              <View style={styles.actions}>
+                <Button label="Ranger ailleurs" variant="link" accessibilityLabel={`Ranger ailleurs : ${item.name}`} onPress={on.onMove} />
+                <Button label="Modifier" variant="link" accessibilityLabel={`Modifier : ${item.name}`} onPress={on.onStartRename} />
+                <Button label="Supprimer" variant="link" accessibilityLabel={`Supprimer : ${item.name}`} onPress={on.onRemove} />
+              </View>
+            </>
           )}
         </View>
       )}

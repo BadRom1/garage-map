@@ -17,24 +17,15 @@ export function useBack(active: boolean, onBack: () => void) {
   );
 }
 
-/** Ordonnée du haut du clavier à l'écran, null s'il est fermé. */
-export function useKeyboardTop(): number | null {
-  const [top, setTop] = useState<number | null>(null);
+export function useKeyboardOpen(): boolean {
+  const [isOpen, setIsOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {
-    const shown = Keyboard.addListener('keyboardDidShow', (e) => setTop(e.endCoordinates.screenY));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setTop(null));
+    const shown = Keyboard.addListener('keyboardDidShow', () => setIsOpen(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setIsOpen(false));
     return () => {
       shown.remove();
       hidden.remove();
     };
   }, []);
-  return top;
-}
-
-export function useKeyboardShown(onShown: () => void) {
-  const handle = useEffectEvent(onShown);
-  useEffect(() => {
-    const subscription = Keyboard.addListener('keyboardDidShow', () => handle());
-    return () => subscription.remove();
-  }, []);
+  return isOpen;
 }
