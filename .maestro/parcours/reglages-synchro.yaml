@@ -1,8 +1,7 @@
 appId: app.garagemap
 name: Réglages et Synchro s’ouvrent
 ---
-- launchApp:
-    clearState: true
+- launchApp
 - extendedWaitUntil:
     visible: Ton garage est vide
     timeout: 90000
