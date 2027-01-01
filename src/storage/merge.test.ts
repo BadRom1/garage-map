@@ -5,6 +5,7 @@ import { InventoryError } from '../domain/inventory';
 import { findBox, findDuplicates, findFurniture } from '../domain/places';
 import type { AssociationStore, ChangeLine, Replica } from '../domain/replica';
 import type { Place, Snapshot } from '../domain/types';
+import { createMemoryPhotos } from './memoryPhotos';
 import { openNodeDb } from './nodeDb';
 import { openInventory } from './sqliteInventory';
 
@@ -17,7 +18,7 @@ async function openPhone(name: string, now = 1_000): Promise<Phone> {
   const db = openNodeDb();
   const clock = { now };
   let ids = 0;
-  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now });
+  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now, photos: createMemoryPhotos() });
   const phone = { ...inventory, name, clock, db };
   opened.push(phone);
   return phone;
@@ -73,7 +74,7 @@ describe('fusion', () => {
     expect([furniture.length, boxes.length, items.length]).toEqual([2, 2, 2]);
     expect(findDuplicates(b.getSnapshot())).toMatchObject({ furniture: [{ length: 2 }], boxes: [{ length: 2 }] });
     // Rien n’est réparé ni renuméroté.
-    expect((await journal(a)).length).toBe(2 * (6 + 3 + 5));
+    expect((await journal(a)).length).toBe(2 * (7 + 3 + 5));
 
     const twin = boxes[1];
     await a.setBoxNumber(twin.id, 9);
@@ -349,7 +350,7 @@ describe('lignes reçues invalides', () => {
 
 describe('association avec l’autre téléphone', () => {
   const association = { key: 'AB'.repeat(32), side: 'host' as const, syncedAt: 1_000 };
-  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId });
+  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId, photos: createMemoryPhotos() });
 
   it('se retrouve à la réouverture, se remplace et s’oublie', async () => {
     const a = await openPhone('a');
@@ -384,7 +385,7 @@ describe('association avec l’autre téléphone', () => {
 });
 
 describe('base copiée sur un autre téléphone', () => {
-  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId });
+  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId, photos: createMemoryPhotos() });
   const devices = async (replica: Replica) => Object.keys(await replica.getVersion());
 
   it('prend un nouvel identifiant d’appareil, et garde le journal', async () => {

@@ -1,5 +1,6 @@
 import { InventoryError } from '../domain/inventory';
 import { cleanText } from '../domain/names';
+import { readPhoto } from '../domain/photo';
 import { isValidLetter, MAX_SLOTS } from '../domain/places';
 import type { ChangeLine, VersionVector } from '../domain/replica';
 import type { EntityKind } from '../domain/rules';
@@ -19,12 +20,13 @@ const isOneOf = (...values: string[]): Check => (value) => values.includes(value
 const isSlot = isInteger(1, MAX_SLOTS);
 const isShelf: Check = (value) => isRecord(value) && Object.keys(value).length === 2 && isId(value.furnitureId) && isSlot(value.slot);
 const isBoxPlace: Check = (value) => isRecord(value) && Object.keys(value).length === 1 && isId(value.boxId);
+const isPhoto: Check = (value) => value === null || JSON.stringify(readPhoto(value)) === JSON.stringify(value);
 const isDeletedAt: Check = (value) => value === null || isInteger(0)(value);
 
 /** Jamais plus strict que ce qui s’enregistre en local : une ligne refusée bloquerait la synchro. */
 const CHECKS = new Map<unknown, Map<unknown, Check>>(
   Object.entries({
-    furniture: { letter: (value) => isValidLetter(value as string), name: isName, zone: isText, kind: isOneOf('shelves', 'drawers'), slots: isSlot, position: Number.isFinite, deletedAt: isDeletedAt },
+    furniture: { letter: (value) => isValidLetter(value as string), name: isName, zone: isText, kind: isOneOf('shelves', 'drawers'), slots: isSlot, position: Number.isFinite, photo: isPhoto, deletedAt: isDeletedAt },
     box: { number: isInteger(1), name: isName, place: isShelf, deletedAt: isDeletedAt },
     item: {
       name: isName,

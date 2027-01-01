@@ -32,7 +32,8 @@ export async function restoreBackup(inventory: Inventory): Promise<Done | void> 
 
 function confirmReplace(inventory: Inventory, fileName: string): Promise<boolean> {
   const { furniture, boxes, items } = inventory.getSnapshot();
-  const current = `${plural(furniture.length, 'meuble')}, ${plural(boxes.length, 'boîte')} et ${plural(items.length, 'objet')}`;
+  const photos = furniture.filter(({ photo }) => photo).length;
+  const current = `${plural(furniture.length, 'meuble')}, ${plural(boxes.length, 'boîte')}, ${plural(items.length, 'objet')} et ${plural(photos, 'photo')}`;
   return new Promise((resolve) => {
     Alert.alert(
       'Remplacer tout l’inventaire ?',

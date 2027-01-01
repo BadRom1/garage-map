@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countsText, dateText, duplicatesText, newDuplicates } from './labels';
+import { GARAGE } from '../domain/fixtures';
+import { countsText, dateText, duplicatesText, newDuplicates, photosText } from './labels';
 
 describe('bilan de la synchro', () => {
   it.each([
@@ -25,6 +26,12 @@ describe('doublons', () => {
     expect(newDuplicates({ furniture: [furniture], boxes: [] }, both)).toEqual({ furniture: [], boxes: [boxes] });
     expect(newDuplicates(both, both)).toEqual({ furniture: [], boxes: [] });
   });
+});
+
+it('annonce le poids des photos dans la sauvegarde', () => {
+  expect(photosText(GARAGE)).toBe('');
+  const photo = { id: '', size: 400_000, width: 1, height: 1, frames: {} };
+  expect(photosText({ ...GARAGE, furniture: GARAGE.furniture.map((one) => ({ ...one, photo })) })).toContain('environ 7 Mo');
 });
 
 it('date de la dernière synchro', () => {

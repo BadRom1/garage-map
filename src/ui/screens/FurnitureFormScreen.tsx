@@ -1,6 +1,6 @@
-import { usePreventRemove, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { FurnitureInput } from '../../domain/inventory';
 import { cleanName } from '../../domain/names';
 import { findFurniture, isValidLetter, MAX_SLOTS, nextLetter } from '../../domain/places';
@@ -11,7 +11,7 @@ import { Footer, Header, Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { slotWord } from '../labels';
 import { run } from '../state/actions';
-import { useFrozen } from '../state/hooks';
+import { useFrozen, useUnsaved } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
 import { shelfHref, useGo, useLanding } from '../state/navigation';
 import { colors, TOUCH } from '../theme';
@@ -34,7 +34,7 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
   const snapshot = useSnapshot();
   const inventory = useInventory();
   const router = useRouter();
-  const { go, isHere } = useGo();
+  const { go } = useGo();
   const newLanding = useLanding();
   const found = furnitureId ? findFurniture(snapshot, furnitureId) : null;
   // Supprimé par l’autre téléphone, il reste à l’écran : enregistrer dira qu’il n’existe plus, au lieu d’en créer un.
@@ -46,7 +46,6 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
   const [edits, setEdits] = useState<Partial<FurnitureInput>>({});
   const input: FurnitureInput = { letter: initial.letter, name: initial.name, zone: initial.zone, kind: initial.kind, slots: initial.slots, ...edits };
   const [submitted, setSubmitted] = useState(false);
-  const [left, setLeft] = useState(false);
   const patch = (change: Partial<FurnitureInput>) => setEdits((now) => ({ ...now, ...change }));
 
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -58,25 +57,7 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
 
   const changed = (Object.keys(edits) as (keyof FurnitureInput)[]).filter((key) => edits[key] !== initial[key]);
   const dirty = changed.length > 0;
-  const allowLeaving = usePreventRemove(dirty && !left, ({ repeat }) => {
-    Alert.alert('Abandonner ta saisie ?', 'Ce que tu as changé ne sera pas enregistré.', [
-      { text: 'Continuer la saisie', style: 'cancel' },
-      {
-        text: 'Abandonner',
-        style: 'destructive',
-        onPress: () => {
-          setLeft(true);
-          repeat();
-        },
-      },
-    ]);
-  });
-  const leave = (navigate: () => void) => {
-    if (!isHere()) return;
-    setLeft(true);
-    allowLeaving();
-    navigate();
-  };
+  const leave = useUnsaved(dirty, 'Abandonner ta saisie ?', 'Continuer la saisie');
 
   const badLetter = letterError(snapshot, input.letter, existing);
   const missing = { letter: !input.letter && 'Donne une lettre à ce meuble.', name: !cleanName(input.name) && 'Donne un nom à ce meuble.', zone: !cleanName(input.zone) && 'Indique où il se trouve.' };

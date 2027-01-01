@@ -29,11 +29,11 @@ export async function rebuild(db: SqlDb, lines: readonly ChangeLine[]): Promise<
   const winners = await readWinners(db, lines);
   const corrections: NewLine[] = [];
   for (const kind of KINDS) {
-    const { fields, toRow } = MAPPINGS[kind] as (typeof MAPPINGS)['item'];
+    const { fields, defaults, toRow } = MAPPINGS[kind] as (typeof MAPPINGS)['item'];
     const entities = new Map<string, Record<string, unknown>>();
     for (const { entity, entity_id: id, field, value } of winners) {
       if (entity !== kind) continue;
-      const known = entities.get(id) ?? { id };
+      const known = entities.get(id) ?? { id, ...defaults };
       known[field] = JSON.parse(value);
       entities.set(id, known);
     }

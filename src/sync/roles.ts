@@ -10,7 +10,9 @@ export type RoleDeps = { replica: Replica; transport: Transport; discovery: Disc
 
 export type RoleEvents = {
   onBegin(): void;
-  onDone(outcome: Outcome): void;
+  /** L’inventaire est à jour des deux côtés ; restent les photos. */
+  onAgreed(outcome: Outcome): void;
+  onDone(): void;
   /** L’échange a échoué, mais ce rôle reste en place. */
   onFailed(error: unknown): void;
   /** Ce rôle ne peut plus rien sans repartir de zéro. */
@@ -40,7 +42,7 @@ export async function openHost(sealer: Sealer, { replica, transport, discovery, 
     withdraw();
     withdraw = discovery.announce(name, server.port, () => on.onBroken(failure(NO_DISCOVERY)));
   };
-  const serving = serve(server, sealer, replica, crypto, { onTrusted: on.onBegin, onDone: on.onDone, onFailed: on.onFailed, onBroken: on.onBroken });
+  const serving = serve(server, sealer, replica, crypto, { onTrusted: on.onBegin, onAgreed: on.onAgreed, onDone: on.onDone, onFailed: on.onFailed, onBroken: on.onBroken });
   const role: Role = {
     poke: () => void announce().catch(on.onBroken),
     stop: () => {
@@ -67,13 +69,13 @@ export function openGuest(sealer: Sealer, { replica, transport, discovery, crypt
   let isRunning = false;
   let isAgain = false;
 
-  const connect = async ({ host, port }: Address): Promise<Outcome> => {
+  const connect = async ({ host, port }: Address): Promise<void> => {
     channel = await transport.connect(host, port).catch(() => {
       throw failure('L’autre téléphone a été trouvé, mais il ne répond pas. Vérifie que les deux sont sur le même Wi-Fi et qu’aucun VPN n’est actif.');
     });
     try {
       if (isStopped) throw stopped();
-      return await exchange(createLink(channel, sealer, 'guest'), 'guest', replica, crypto);
+      await exchange(createLink(channel, sealer, 'guest'), 'guest', replica, crypto, { onAgreed: on.onAgreed });
     } finally {
       channel.close();
     }
@@ -87,7 +89,8 @@ export function openGuest(sealer: Sealer, { replica, transport, discovery, crypt
       if (!name || !address || isStopped) break;
       on.onBegin();
       try {
-        return on.onDone(await connect(address));
+        await connect(address);
+        return on.onDone();
       } catch (error) {
         found.delete(name);
         problem = error;

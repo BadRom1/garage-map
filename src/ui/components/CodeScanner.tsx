@@ -27,7 +27,7 @@ export function CodeScanner({ onCode }: { onCode: (code: string) => void }) {
         <Txt size={18} weight="bold" accessibilityRole="header">
           L’appareil photo est bloqué
         </Txt>
-        <Txt>Il sert seulement à lire le code de l’autre téléphone. Aucune photo n’est prise.</Txt>
+        <Txt>Ici, il sert seulement à lire le code de l’autre téléphone. Aucune photo n’est prise.</Txt>
         {permission.canAskAgain ? (
           <Button label="Autoriser l’appareil photo" big onPress={() => void request()} />
         ) : (

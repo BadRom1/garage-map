@@ -1,4 +1,5 @@
-import type { Furniture, ItemKind, Place, ShelfPlace, Snapshot, Stock } from './types';
+import type { FrameEdits, NewImage } from './photo';
+import type { Furniture, ItemKind, Photo, Place, ShelfPlace, Snapshot, Stock } from './types';
 
 export type Undo = () => Promise<void>;
 export type Created = { id: string; undo: Undo };
@@ -16,6 +17,14 @@ export interface Inventory {
   updateFurniture(id: string, input: Partial<FurnitureInput>): Promise<Undo>;
   /** Refuse si le meuble contient encore quelque chose. */
   removeFurniture(id: string): Promise<Undo>;
+
+  /** Met cette image sur le meuble, sans cadre, à la place de l’ancienne. */
+  setPhoto(furnitureId: string, image: NewImage): Promise<Undo>;
+  removePhoto(furnitureId: string): Promise<Undo>;
+  /** Change les cadres donnés de `photo`, celle qu’on a tracée. Si le meuble en a reçu une autre entre-temps, `photo` la remplace. */
+  setFrames(furnitureId: string, photo: Photo, edits: FrameEdits): Promise<Undo>;
+  /** L’adresse de l’image, ou null si elle n’est pas (encore) sur ce téléphone. Quand elle arrive, les abonnés sont prévenus. */
+  getPhotoUri(photo: Photo): string | null;
 
   /** Le numéro est le plus grand jamais attribué + 1. */
   addBox(name: string, place: ShelfPlace): Promise<Created & { number: number }>;
@@ -37,6 +46,7 @@ export interface Inventory {
   moveItem(id: string, place: Place): Promise<Undo>;
   removeItem(id: string): Promise<Undo>;
 
+  /** Photos comprises. */
   exportJson(): Promise<string>;
   /** Remplace tout. Ne modifie rien si le fichier est invalide. */
   importJson(json: string): Promise<void>;
@@ -52,6 +62,7 @@ export type InventoryErrorCode =
   | 'name-empty'
   | 'not-found'
   | 'changed-since'
+  | 'photo-invalid'
   | 'backup-invalid'
   | 'sync-invalid'
   | 'sync-failed';

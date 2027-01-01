@@ -1,7 +1,7 @@
 import { failure } from './errors';
 
 /** À augmenter dès qu’un téléphone resté à l’ancienne version ne saurait plus lire les messages. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 /** AES-256. */
 export const KEY_SIZE = 32;

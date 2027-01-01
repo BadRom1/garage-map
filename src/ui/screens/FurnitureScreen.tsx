@@ -6,10 +6,12 @@ import { findFurniture, itemsInBox, shelfCode, shelfContents } from '../../domai
 import type { Box, Item, ItemKind } from '../../domain/types';
 import { Button, IconButton } from '../components/Button';
 import { FurnitureDrawing } from '../components/FurnitureDrawing';
+import { FurniturePhoto } from '../components/FurniturePhoto';
 import { ItemLine } from '../components/ItemLine';
 import { NameForm } from '../components/NameForm';
 import { blockEdge, Card, EmptyCard } from '../components/Rows';
 import { FurnitureHeader, Header, Screen } from '../components/Screen';
+import { SlotButtons } from '../components/SlotButtons';
 import { TabBar } from '../components/TabBar';
 import { Txt } from '../components/Txt';
 import { boxTitle, shelfPhrase, STOCKS } from '../labels';
@@ -35,6 +37,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
   const [pickedSlot, setPickedSlot] = useState(initialSlot);
   const [openItemId, setOpenItemId] = useState(initialItemId);
   const [form, setForm] = useState<Form | null>(null);
+  const [brokenPhotoId, setBrokenPhotoId] = useState<string | null>(null);
   const snapshot = useFrozen(useSnapshot(), form !== null);
 
   const list = useRef<FlatList<Row>>(null);
@@ -52,6 +55,8 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
 
   const furniture = findFurniture(snapshot, furnitureId);
   const slot = Math.min(pickedSlot, furniture?.slots ?? pickedSlot);
+  const photo = furniture?.photo ?? null;
+  const photoUri = photo && photo.id !== brokenPhotoId ? inventory.getPhotoUri(photo) : null;
   const rows = useMemo(() => {
     const { boxes, loose } = shelfContents(snapshot, { furnitureId, slot });
     const itemRows = (items: Item[], underBox: boolean): Row[] =>
@@ -91,7 +96,8 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
     // Une autre étagère a pu être choisie pendant la mesure.
     if (!span || !(form || isArriving.current)) return;
     isArriving.current = false;
-    const offset = revealOffset(scroll.current, span, shelfSpan);
+    // La photo montre où chercher : elle passe avant la ligne de l’objet.
+    const offset = photoUri && shelfSpan ? revealOffset(scroll.current, shelfSpan, span) : revealOffset(scroll.current, span, shelfSpan);
     if (offset !== null) await scrollTo(offset);
   };
 
@@ -283,7 +289,24 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
         onContentSizeChange={() => void reveal()}
         ListHeaderComponent={
           <View>
-            <FurnitureDrawing snapshot={snapshot} furniture={furniture} litSlot={slot} litRef={litShelf} onPick={pickSlot} />
+            {photo && photoUri ? (
+              <>
+                <FurniturePhoto uri={photoUri} photo={photo} furniture={furniture} litSlot={slot} photoRef={litShelf} onPick={pickSlot} onBroken={() => setBrokenPhotoId(photo.id)} />
+                <SlotButtons snapshot={snapshot} furniture={furniture} litSlot={slot} onPick={pickSlot} />
+                {!photo.frames[slot] && (
+                  <Button
+                    label={`Pas de cadre pour ${code} : le tracer`}
+                    variant="link"
+                    onPress={() => go(() => router.push({ pathname: '/meuble/tracer', params: { id: furniture.id, etagere: String(slot) } }))}
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <FurnitureDrawing snapshot={snapshot} furniture={furniture} litSlot={slot} litRef={litShelf} onPick={pickSlot} />
+                {photo && !inventory.getPhotoUri(photo) && <Txt style={styles.waiting}>La photo de ce meuble arrivera à la prochaine synchro.</Txt>}
+              </>
+            )}
             <View
               style={styles.shelfBar}
               onLayout={(e) => {
@@ -341,6 +364,12 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
               />
             )}
             <Button
+              label={photo ? 'Photo et cadres' : 'Ajouter une photo'}
+              variant="link"
+              accessibilityLabel={photo ? `Photo et cadres du meuble ${furniture.letter}` : `Ajouter une photo du meuble ${furniture.letter}`}
+              onPress={() => go(() => router.push({ pathname: '/meuble/photo', params: { id: furniture.id } }))}
+            />
+            <Button
               label="Modifier le meuble"
               variant="link"
               accessibilityLabel={`Modifier le meuble ${furniture.letter}`}
@@ -360,6 +389,7 @@ const styles = StyleSheet.create({
   // Sur un écran étroit, « Ajouter ici » passe à la ligne.
   shelfBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 8 },
   shelfTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 240, flexDirection: 'row', alignItems: 'center' },
+  waiting: { marginTop: 10 },
   block: { marginTop: 10 },
   box: { gap: 8, paddingVertical: 6, paddingLeft: 14, paddingRight: 10, backgroundColor: colors.cardboard },
   boxBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },

@@ -24,6 +24,12 @@ export function countsText({ furniture, box, item }: SyncCounts): string {
   return parts.length ? `${parts.join(', ')} et ${last}` : last || 'rien';
 }
 
+/** Ce que les photos ajoutent au fichier de sauvegarde, où elles prennent un tiers de plus ; rien s’il n’y en a pas. */
+export function photosText({ furniture }: Snapshot): string {
+  const size = furniture.reduce((sum, { photo }) => sum + (photo?.size ?? 0), 0);
+  return size ? ` Avec les photos, le fichier pèse environ ${Math.ceil((size * 4) / 3 / 1_000_000)} Mo.` : '';
+}
+
 type Duplicates = ReturnType<typeof findDuplicates>;
 
 /** null s’il n’y en a pas. */

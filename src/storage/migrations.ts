@@ -58,6 +58,8 @@ const MIGRATIONS = [
     PRIMARY KEY (clock, device_id, entity, entity_id, field)
   ) WITHOUT ROWID;
   `,
+  // La photo en JSON ; l’image est un fichier. Les meubles d’avant n’ont ni photo ni ligne au journal : `defaults` y supplée.
+  'ALTER TABLE furniture ADD COLUMN photo TEXT',
 ];
 
 export async function migrate(db: SqlDb): Promise<void> {

@@ -79,17 +79,21 @@ export async function openAutoSync({ replica, clock, ...ports }: AutoSyncDeps): 
         isExchanging = true;
         publish();
       },
-      onDone: ({ version }: Outcome) => {
+      onAgreed: ({ version }: Outcome) => {
         if (!isOpen || !association) return;
-        cancelRetry();
-        failures = 0;
         agreed = version;
-        isExchanging = false;
         endSearch();
         problem = null;
         association = { ...association, syncedAt: clock.now() };
         // Ne sert qu’à l’affichage : un échec n’annule pas la synchro.
         replica.setAssociation(association).catch(() => undefined);
+        publish();
+      },
+      onDone: () => {
+        if (!isOpen) return;
+        // Seulement ici : si les photos coupent à chaque fois, les essais doivent quand même s’espacer.
+        failures = 0;
+        isExchanging = false;
         publish();
       },
       onFailed,

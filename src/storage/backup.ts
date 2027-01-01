@@ -1,23 +1,30 @@
 import { InventoryError } from '../domain/inventory';
 import { completeItem } from '../domain/item';
 import { cleanName, cleanText } from '../domain/names';
+import { readPhoto } from '../domain/photo';
 import { checkEntity } from '../domain/rules';
-import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot } from '../domain/types';
+import type { Box, Furniture, Item, Photo, Place, ShelfPlace, Snapshot } from '../domain/types';
 
 const APP = 'garage-map';
-const VERSION = 1;
+/** 2 : les photos. */
+const VERSION = 2;
 
-/** `lastBoxNumber` : le plus grand numéro de boîte jamais attribué, boîtes supprimées comprises. */
-export type Backup = { snapshot: Snapshot; lastBoxNumber: number };
+export type Backup = {
+  snapshot: Snapshot;
+  /** Le plus grand numéro de boîte jamais attribué, boîtes supprimées comprises. */
+  lastBoxNumber: number;
+  /** Les images en base64, par empreinte. Il peut en manquer : celles que ce téléphone n’avait pas encore reçues. */
+  images: Readonly<Record<string, string>>;
+};
 
 /** Catégorie, dimensions et fractions n’y sont pas : la lecture les déduit du nom. */
-export function toBackup({ snapshot, lastBoxNumber }: Backup, now: number): string {
+export function toBackup({ snapshot, lastBoxNumber, images }: Backup, now: number): string {
   const { furniture, boxes } = snapshot;
   const items = snapshot.items.map(({ category, dimensions, fractions, ...facts }) => facts);
-  return JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date(now).toISOString(), lastBoxNumber, furniture, boxes, items }, null, 2);
+  return JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date(now).toISOString(), lastBoxNumber, furniture, boxes, items, images }, null, 2);
 }
 
-const invalid = (reason: string) => new InventoryError('backup-invalid', `Sauvegarde illisible : ${reason}`);
+export const invalid = (reason: string) => new InventoryError('backup-invalid', `Sauvegarde illisible : ${reason}`);
 
 type Fields = Record<string, unknown>;
 
@@ -54,8 +61,17 @@ function readPlace(value: unknown, label: string): Place {
   return { boxId: fields.id('boxId') };
 }
 
+function readBackupPhoto(value: unknown, label: string): Photo | null {
+  // Absente des sauvegardes de la version 1.
+  if (value === undefined || value === null) return null;
+  const photo = readPhoto(value);
+  if (!photo) throw invalid(`${label}, photo incorrecte.`);
+  return photo;
+}
+
 function readFurniture(value: unknown, index: number): Furniture {
-  const fields = reader(value, `meuble n° ${index + 1}`);
+  const label = `meuble n° ${index + 1}`;
+  const fields = reader(value, label);
   return {
     id: fields.id('id'),
     letter: fields.text('letter'),
@@ -64,6 +80,7 @@ function readFurniture(value: unknown, index: number): Furniture {
     kind: fields.oneOf('kind', ['shelves', 'drawers']),
     slots: fields.count('slots'),
     position: fields.number('position'),
+    photo: readBackupPhoto(fields.raw('photo'), label),
   };
 }
 
@@ -94,7 +111,7 @@ function checkUnique(values: readonly string[], what: string): void {
   }
 }
 
-/** Lit et vérifie une sauvegarde entière, sans rien modifier. Lettres et numéros de boîte en double sont admis : une fusion peut en laisser. */
+/** Lit et vérifie une sauvegarde entière, sans rien modifier ; reste à vérifier l’empreinte des images. Lettres et numéros de boîte en double sont admis : une fusion peut en laisser. */
 export function fromBackup(json: string): Backup {
   let content: unknown;
   try {
@@ -124,5 +141,10 @@ export function fromBackup(json: string): Backup {
   } catch (error) {
     throw error instanceof InventoryError ? invalid(error.message) : error;
   }
-  return { snapshot, lastBoxNumber };
+  const images: Record<string, string> = {};
+  const known = version < 2 ? null : reader(file.raw('images'), 'la liste des images');
+  for (const { photo } of snapshot.furniture) {
+    if (photo && known?.has(photo.id)) images[photo.id] = known.text(photo.id);
+  }
+  return { snapshot, lastBoxNumber, images };
 }

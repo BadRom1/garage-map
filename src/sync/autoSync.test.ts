@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FurnitureInput, Inventory } from '../domain/inventory';
 import type { Association, AssociationStore, ChangeLine, Replica } from '../domain/replica';
+import { createMemoryPhotos } from '../storage/memoryPhotos';
 import { openNodeDb } from '../storage/nodeDb';
 import { openInventory } from '../storage/sqliteInventory';
 import { readName, toName } from './announcement';
@@ -68,7 +69,7 @@ async function openPhone(name: string, wifi: Wifi, { transport = nodeTransport, 
   const db = openNodeDb();
   let ids = 0;
   let now = 1_000;
-  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name });
+  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name, photos: createMemoryPhotos() });
   const clock = createClock();
   const connect = vi.fn(transport.connect);
   const listen = vi.fn(transport.listen);
@@ -81,6 +82,7 @@ async function openPhone(name: string, wifi: Wifi, { transport = nodeTransport, 
 type Phone = Awaited<ReturnType<typeof openPhone>>;
 
 const shelves = (letter: string): FurnitureInput => ({ letter, name: 'Étagère', zone: 'Mur du fond', kind: 'shelves', slots: 6 });
+const PHOTO = { bytes: new Uint8Array(100_000).fill(7), width: 1200, height: 1600 };
 const letters = (phone: Phone) => phone.getSnapshot().furniture.map(({ letter }) => letter).sort().join('');
 const eventually = (check: () => void) => vi.waitFor(check, { timeout: 5_000, interval: 2 });
 /** Laisse passer ce qui pourrait encore arriver. */
@@ -321,6 +323,46 @@ describe('pannes', () => {
     await eventually(() => expect(letters(a)).toBe('B'));
     await synced(a, b);
     expect(b.clock.waits()).toEqual([]);
+  });
+
+  it('des photos coupées ne changent rien à l’inventaire, et les essais s’espacent jusqu’à les recevoir', async () => {
+    let isCut = true;
+    const { a, b } = await pairPhones({ b: { replica: (phone) => ({ addPhoto: async (photo, bytes) => (isCut ? Promise.reject(new Error('coupé')) : phone.addPhoto(photo, bytes)) }) } });
+    const { id } = await a.addFurniture(shelves('A'));
+    await a.setPhoto(id, PHOTO);
+    a.clock.advance(SETTLE_MS);
+    for (const wait of RETRY_MS) {
+      await eventually(() => expect(b.clock.waits()).toContain(wait));
+      expect(letters(b)).toBe('A');
+      expect(b.auto.getStatus()).toMatchObject({ isBusy: false, problem: expect.stringContaining('photo'), syncedAt: b.clock.now() });
+      b.clock.advance(wait);
+    }
+    await eventually(() => expect(b.clock.waits()).toContain(RETRY_MS.at(-1)));
+    isCut = false;
+    b.clock.advance(RETRY_MS.at(-1)!);
+    await synced(a, b);
+    await eventually(async () => expect(b.getSnapshot().furniture.map(({ photo }) => b.getPhotoUri(photo!))).toEqual([expect.any(String)]));
+    await settle();
+    expect(b.clock.waits().filter((wait) => wait !== SETTLE_MS)).toEqual([]);
+  });
+
+  it('une photo que personne n’a ne relance rien, et se redemande au prochain échange', async () => {
+    let hasPhoto = false;
+    const { a, b } = await pairPhones({ a: { replica: (phone) => ({ readPhoto: async (photo) => (hasPhoto ? phone.readPhoto(photo) : null) }) } });
+    const { id } = await a.addFurniture(shelves('A'));
+    await a.setPhoto(id, PHOTO);
+    a.clock.advance(SETTLE_MS);
+    await eventually(() => expect(letters(b)).toBe('A'));
+    await synced(a, b);
+    a.clock.advance(SETTLE_MS);
+    b.clock.advance(SETTLE_MS);
+    await settle();
+    expect(b.connect).toHaveBeenCalledTimes(2);
+    expect([...a.clock.waits(), ...b.clock.waits()]).toEqual([]);
+    expect(await b.getMissingPhotos()).toHaveLength(1);
+    hasPhoto = true;
+    b.auto.syncNow();
+    await eventually(async () => expect(b.getSnapshot().furniture.map(({ photo }) => b.getPhotoUri(photo!))).toEqual([expect.any(String)]));
   });
 
   it('sans Wi-Fi, attend son retour', async () => {

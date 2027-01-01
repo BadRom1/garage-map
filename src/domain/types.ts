@@ -1,3 +1,12 @@
+/** Bords en proportions de la photo : 0 en haut et à gauche, 1 en bas et à droite. */
+export type Frame = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * Une image immuable, désignée par son empreinte SHA-256 (hexadécimal), et ses cadres par numéro d'étagère.
+ * Des étagères peuvent manquer, ou ne plus exister.
+ */
+export type Photo = { id: string; /** En octets. */ size: number; width: number; height: number; frames: Readonly<Record<number, Frame>> };
+
 /** Mur, ou toute autre zone du garage. Texte libre, sert à regrouper les meubles. */
 export type Furniture = {
   id: string;
@@ -9,6 +18,8 @@ export type Furniture = {
   /** Nombre d'étagères ou de tiroirs, numérotés de haut en bas à partir de 1. */
   slots: number;
   position: number;
+  /** Ses cadres en font partie : une fusion ne les pose jamais sur une autre image. */
+  photo: Photo | null;
 };
 
 export type ShelfPlace = { furnitureId: string; slot: number };

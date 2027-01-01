@@ -7,7 +7,8 @@ import { Header, Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { run } from '../state/actions';
 import { restoreBackup, shareBackup } from '../state/backup';
-import { useInventory } from '../state/InventoryProvider';
+import { useInventory, useSnapshot } from '../state/InventoryProvider';
+import { photosText } from '../labels';
 import { useGo } from '../state/navigation';
 
 export function SettingsScreen() {
@@ -15,6 +16,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const { go } = useGo();
   const { bottom } = useSafeAreaInsets();
+  const photos = photosText(useSnapshot());
   return (
     <Screen>
       <Header title="Réglages" onBack={() => go(() => router.back())} />
@@ -30,7 +32,7 @@ export function SettingsScreen() {
           <Txt size={18} weight="bold" accessibilityRole="header">
             Sauvegarde
           </Txt>
-          <Txt>Aucune copie n’est gardée sur Internet. Garde une copie ailleurs, par exemple dans ton Drive ou dans un message à toi-même.</Txt>
+          <Txt>Aucune copie n’est gardée sur Internet. Garde une copie ailleurs, par exemple dans ton Drive ou dans un message à toi-même.{photos}</Txt>
           <Button label="Sauvegarder dans un fichier" big onPress={() => void run('backup', () => shareBackup(inventory))} />
         </Card>
         <Card style={styles.card}>

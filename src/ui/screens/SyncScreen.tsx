@@ -27,7 +27,7 @@ type Step =
   | { name: 'done'; report: SyncReport }
   | { name: 'failed'; message: string; side: Side };
 
-const EXCHANGING: Step = { name: 'waiting', text: 'Échange en cours. Garde l’appli ouverte sur les deux téléphones.' };
+const EXCHANGING: Step = { name: 'waiting', text: 'Échange en cours. Garde l’appli ouverte sur les deux téléphones. Les photos peuvent prendre un moment.' };
 
 export function SyncScreen() {
   const synchronizer = useSynchronizer();

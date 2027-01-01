@@ -7,6 +7,7 @@ import { GARAGE } from '../domain/fixtures';
 import type { FurnitureInput, Inventory, InventoryErrorCode } from '../domain/inventory';
 import { itemCode } from '../domain/places';
 import type { SqlDb } from './db';
+import { createMemoryPhotos } from './memoryPhotos';
 import { openNodeDb } from './nodeDb';
 import { openInventory } from './sqliteInventory';
 
@@ -16,7 +17,7 @@ let db: ReturnType<typeof openNodeDb>;
 let inventory: Inventory;
 let time: number;
 let ids: number;
-const deps = { newId: () => `id-${++ids}`, now: () => time };
+const deps = { newId: () => `id-${++ids}`, now: () => time, photos: createMemoryPhotos() };
 
 const shelves = (letter: string, slots = 6): FurnitureInput => ({ letter, name: 'Étagère', zone: 'Mur du fond', kind: 'shelves', slots });
 const journal = () => db.all<ChangeRow>('SELECT * FROM change ORDER BY clock, entity, entity_id, field');
@@ -60,7 +61,7 @@ describe('ouverture', () => {
       expect(after.getSnapshot()).toEqual(snapshot);
       expect(snapshot.items).toHaveLength(1);
       expect(await second.all('SELECT * FROM meta')).toEqual(device);
-      expect(await second.all('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+      expect(await second.all('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
       second.close();
     } finally {
       rmSync(folder, { recursive: true });
@@ -541,7 +542,7 @@ describe('sauvegarde', () => {
     ['pas du JSON', '{'],
     ['null', 'null'],
     ['autre appli', backup({ app: 'autre' })],
-    ['version future', backup({ version: 2 })],
+    ['version future', backup({ version: 3 })],
     ['liste absente', backup({ items: undefined })],
     ['lettre interdite', backup({ furniture: [...GARAGE.furniture, { ...furniture, id: 'x', letter: 'M' }] })],
     ['identifiant en double', backup({ items: [...GARAGE.items, first] })],
