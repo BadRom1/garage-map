@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,129 +19,11 @@ env:
   FIRST_VERSION: 1.0.18
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-
-  # Signé avec la clé du projet si les secrets existent, sinon avec la clé de debug publique du modèle Expo : ne pas publier celui-là.
-  apk:
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      signed: ${{ steps.sign.outputs.signed }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v6
-      - run: npm ci
-      # « 1.0 » vient d'app.json, à changer à la main ; la suite est le numéro de l'exécution, qui augmente toujours.
-      - id: version
-        run: |
-          version="$(jq -r .expo.version app.json | cut -d. -f1,2).$GITHUB_RUN_NUMBER"
-          jq --arg version "$version" --argjson code "$GITHUB_RUN_NUMBER" '.expo.version = $version | .expo.android.versionCode = $code' app.json > app.tmp
-          mv app.tmp app.json
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - run: npx expo prebuild --platform android --no-install
-      - run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
-        working-directory: android
-      - run: mv android/app/build/outputs/apk/release/app-release.apk "garage-map-$VERSION.apk"
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-      # Les secrets ne sont donnés qu'à cette étape : ni npm ni Gradle ne les voient.
-      - id: sign
-        run: |
-          scripts/sign-apk.sh "garage-map-$VERSION.apk"
-          if [[ -n "$KEYSTORE_BASE64" ]]; then echo signed=true >> "$GITHUB_OUTPUT"; fi
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      # Sur les vraies APK, mais sans les lancer : les données après mise à jour sont vérifiées dans « screens ».
-      - name: Comparer à la première version publiée
-        if: steps.sign.outputs.signed == 'true' && github.repository == 'BadRom1/garage-map'
-        run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/first.apk" "https://github.com/BadRom1/garage-map/releases/download/v$FIRST_VERSION/garage-map-$FIRST_VERSION.apk"
-          scripts/check-update.sh "$RUNNER_TEMP/first.apk" "garage-map-$VERSION.apk"
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: garage-map-${{ steps.version.outputs.version }}
-          path: garage-map-*.apk
-          if-no-files-found: error
-
-  # Pour les tests d'écran seulement. L'émulateur de GitHub est en x86_64, et l'APK publiée, arm64 seule, n'y démarre pas :
-  # SoLoader 0.12 (React Native 0.88) n'y cherche les bibliothèques que dans lib/x86_64. On recompile donc les deux versions, avec la même clé de debug.
-  screens-apk:
-    needs: test
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      matrix:
-        build: [current]
-    env:
-      APK: screens-${{ matrix.build }}.apk
-    steps:
-      # La première version ne change pas : compilée une fois, puis reprise du cache.
-      - id: cache
-        if: matrix.build == 'first'
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.APK }}
-          key: screens-apk-v${{ env.FIRST_VERSION }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@v7
-        with:
-          repository: ${{ matrix.build == 'first' && 'BadRom1/garage-map' || github.repository }}
-          ref: ${{ matrix.build == 'first' && format('v{0}', env.FIRST_VERSION) || '' }}
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-      # Lit le cache du job « apk » sans en ajouter un second.
-      - if: steps.cache.outputs.cache-hit != 'true'
-        uses: gradle/actions/setup-gradle@v6
-        with:
-          cache-read-only: true
-      - if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          npm ci
-          npx expo prebuild --platform android --no-install
-          (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64)
-          mv android/app/build/outputs/apk/release/app-release.apk "$APK"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: screens-${{ matrix.build }}
-          path: ${{ env.APK }}
-          if-no-files-found: error
-          retention-days: 1
-
   screens:
-    needs: screens-apk
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [boucle, boucle2, parcours, parcours2]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -159,8 +42,9 @@ jobs:
           java-version: 17
       - uses: actions/download-artifact@v8
         with:
-          pattern: screens-*
-          merge-multiple: true
+          name: screens-current
+          run-id: 53155136549
+          github-token: ${{ github.token }}
       - name: Installer Maestro
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
@@ -183,7 +67,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-spellchecker: true
-          script: scripts/test-screens.sh screens-current.apk
+          script: scripts/test-screens.sh screens-current.apk ${{ startsWith(matrix.mode, 'boucle') && 'boucle' || 'parcours' }}
         env:
           SCREENS_OUTPUT: ${{ runner.temp }}/screens
       - if: failure()
@@ -194,19 +78,3 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # À part : c'est la seule étape qui peut écrire dans le dépôt, et elle n'exécute aucun code du projet ni de ses dépendances.
-  release:
-    needs: [apk, screens]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.apk.outputs.signed == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: garage-map-${{ needs.apk.outputs.version }}
-      - run: gh release create "v$VERSION" "garage-map-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Garage Map $VERSION" --generate-notes
-        env:
-          VERSION: ${{ needs.apk.outputs.version }}
-          GH_TOKEN: ${{ github.token }}

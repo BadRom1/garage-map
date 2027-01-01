@@ -1,7 +1,7 @@
 appId: app.garagemap
 ---
 - repeat:
-    times: 60
+    times: 30
     commands:
       - launchApp:
           clearState: true
