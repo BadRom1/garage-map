@@ -13,6 +13,9 @@
 5. **Prêts et liste à partager** (en cours).
    - Fait : à qui un outil est prêté et depuis quand, liste des outils sortis, recherche par emprunteur, liste à racheter envoyée en texte.
    - À faire : essai sur téléphone.
+6. **Étiquettes des boîtes** (en cours).
+   - Fait : QR code sur chaque boîte, scan depuis « Chercher », planche A4 à imprimer.
+   - À faire : essai sur téléphone et avec une vraie imprimante.
 
 ## Photos des meubles, pour plus tard
 

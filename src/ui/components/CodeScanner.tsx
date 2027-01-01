@@ -6,8 +6,10 @@ import { Button } from './Button';
 import { Card } from './Rows';
 import { Txt } from './Txt';
 
+type Props = { /** Ce qu’il faut viser. */ hint: string; /** À quoi sert l’appareil photo. */ purpose: string; /** Que faire sans lui. */ fallback?: string; onCode: (code: string) => void };
+
 /** Demande l’appareil photo, puis appelle `onCode` une seule fois. */
-export function CodeScanner({ onCode }: { onCode: (code: string) => void }) {
+export function CodeScanner({ hint, purpose, fallback, onCode }: Props) {
   const [permission, request, refresh] = useCameraPermissions({ request: true });
   const [mountError, setMountError] = useState<string | null>(null);
   const isRead = useRef(false);
@@ -27,7 +29,7 @@ export function CodeScanner({ onCode }: { onCode: (code: string) => void }) {
         <Txt size={18} weight="bold" accessibilityRole="header">
           L’appareil photo est bloqué
         </Txt>
-        <Txt>Ici, il sert seulement à lire le code de l’autre appareil. Aucune photo n’est prise.</Txt>
+        <Txt>Ici, il sert seulement à {purpose}. Aucune photo n’est prise.</Txt>
         {permission.canAskAgain ? (
           <Button label="Autoriser l’appareil photo" big onPress={() => void request()} />
         ) : (
@@ -36,14 +38,14 @@ export function CodeScanner({ onCode }: { onCode: (code: string) => void }) {
             <Button label="Ouvrir les réglages de l’appli" big onPress={() => void Linking.openSettings()} />
           </>
         )}
-        <Txt>Tu peux aussi inverser les rôles : affiche le code ici et scanne-le avec l’autre appareil.</Txt>
+        {!!fallback && <Txt>{fallback}</Txt>}
       </Card>
     );
   }
   if (mountError) return <Txt color={colors.danger}>L’appareil photo ne s’ouvre pas : {mountError}</Txt>;
   return (
     <>
-      <Txt accessibilityLiveRegion="polite">Vise le QR code affiché sur l’autre appareil.</Txt>
+      <Txt accessibilityLiveRegion="polite">{hint}</Txt>
       <View style={styles.frame} accessible accessibilityLabel="Image de l’appareil photo">
         <CameraView
           style={styles.camera}

@@ -23,6 +23,8 @@ const setQuery = (query: string) => session.set({ query });
 
 export function HomeScreen() {
   const snapshot = useSnapshot();
+  const router = useRouter();
+  const { go } = useGo();
   const query = useStore(session, (s) => s.query);
   // Un exemple qui ne trouverait rien n'aide pas : on ne montre que ceux qui marchent dans ce garage.
   const examples = useMemo(() => EXAMPLES.filter((q) => search(snapshot, q).groups.length > 0), [snapshot]);
@@ -44,7 +46,11 @@ export function HomeScreen() {
             returnKeyType="search"
             style={styles.input}
           />
-          {query !== '' && <IconButton icon="close" size={20} label="Effacer la recherche" onPress={() => setQuery('')} />}
+          {query !== '' ? (
+            <IconButton icon="close" size={20} label="Effacer la recherche" onPress={() => setQuery('')} />
+          ) : (
+            <IconButton icon="scan" label="Scanner l’étiquette d’une boîte" onPress={() => go(() => router.push('/scanner'))} />
+          )}
         </View>
         {examples.length > 0 && (
           <View style={styles.examples}>

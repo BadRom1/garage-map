@@ -1,5 +1,5 @@
 import type { FrameEdits, NewImage } from './photo';
-import type { Furniture, ItemKind, Photo, Place, ShelfPlace, Snapshot, Stock } from './types';
+import type { Box, Furniture, ItemKind, Photo, Place, ShelfPlace, Snapshot, Stock } from './types';
 
 export type Undo = () => Promise<void>;
 export type Created = { id: string; undo: Undo };
@@ -44,6 +44,8 @@ export interface Inventory {
   moveBox(id: string, place: ShelfPlace): Promise<Undo>;
   /** Refuse si la boîte n'est pas vide. */
   removeBox(id: string): Promise<Undo>;
+  /** Une boîte supprimée que cet appareil a connue, sinon null : son étiquette peut être encore collée. */
+  getRemovedBox(id: string): Promise<Box | null>;
 
   /** Catégorie, dimensions et fractions sont déduites du nom. */
   addItem(name: string, kind: ItemKind, place: Place): Promise<Created>;

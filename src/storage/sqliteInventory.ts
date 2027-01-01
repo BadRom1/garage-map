@@ -312,6 +312,11 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
     },
     moveBox: async (id, place) => update('box', id, { place: shelfPlace(place) }),
     removeBox: (id) => remove('box', id),
+    getRemovedBox: (id) =>
+      enqueue(async () => {
+        const [row] = await db.all<Row>('SELECT * FROM box WHERE id = ? AND deleted_at IS NOT NULL', [id]);
+        return row ? MAPPINGS.box.fromRow(row) : null;
+      }),
 
     addItem: (name, kind, place) =>
       enqueue(() => create('item', completeItem({ id: deps.newId(), name: cleanName(name), kind, stock: 'ok', isOut: false, place: cleanPlace(place) }))),

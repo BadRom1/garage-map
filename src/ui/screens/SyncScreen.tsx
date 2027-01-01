@@ -145,7 +145,12 @@ export function SyncScreen() {
         {step.name === 'camera' && (
           <>
             {hasGroup && <Txt weight="semibold">Si l’autre appareil a un groupe différent, celui-ci quittera le sien pour le rejoindre.</Txt>}
-            <CodeScanner onCode={scan} />
+            <CodeScanner
+              hint="Vise le QR code affiché sur l’autre appareil."
+              purpose="lire le code de l’autre appareil"
+              fallback="Tu peux aussi inverser les rôles : affiche le code ici et scanne-le avec l’autre appareil."
+              onCode={scan}
+            />
           </>
         )}
         {step.name === 'waiting' && (

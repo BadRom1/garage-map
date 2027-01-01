@@ -1,6 +1,6 @@
 import { useNavigation, useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import type { Item, ShelfPlace, Snapshot } from '../../domain/types';
+import type { Box, Item, ShelfPlace, Snapshot } from '../../domain/types';
 import { resolvePlace } from '../labels';
 import { createGate } from './gate';
 import { rememberItem } from './session';
@@ -35,6 +35,12 @@ export const shelfHref = (place: ShelfPlace, itemId?: string, token?: string) =>
   pathname: '/meuble/[id]' as const,
   params: { id: place.furnitureId, etagere: String(place.slot), ...(itemId && { objet: itemId }), ...(token && { jeton: token }) },
 });
+
+/** L’étagère de la boîte, avec la boîte et son contenu en vue. */
+export const boxHref = ({ id, place }: Box) => {
+  const { pathname, params } = shelfHref(place);
+  return { pathname, params: { ...params, boite: id } };
+};
 
 export function useOpen() {
   const router = useRouter();

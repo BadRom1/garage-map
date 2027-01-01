@@ -40,6 +40,7 @@ export function GarageScreen() {
             <BackupCard />
             <FurnitureGrid snapshot={snapshot} onOpen={(f) => open.shelf({ furnitureId: f.id, slot: 1 })} />
             <Button label="Ajouter un meuble" variant="outline" big onPress={addFurniture} />
+            {snapshot.boxes.length > 0 && <Button label="Imprimer les étiquettes des boîtes" variant="outline" big onPress={() => go(() => router.push('/etiquettes'))} />}
           </>
         )}
       </ScrollView>
