@@ -1,0 +1,16 @@
+appId: app.garagemap
+---
+# Depuis l’onglet Chercher : retrouve « Colle bois » et vérifie que la bonne étagère s’allume.
+- tapOn: Rechercher un objet ou un emplacement
+- inputText: colle
+- assertVisible: 1 objet trouvé
+# Ferme le clavier.
+- pressKey: Enter
+- tapOn: Colle bois, Consommable, il y en a, rangé en A3
+- assertVisible: Meuble A
+- assertVisible: Sur l’étagère A3
+- assertVisible:
+    text: A3, 1 élément
+    selected: true
+# L’objet est déplié.
+- assertVisible: "Colle bois : Il y en a"

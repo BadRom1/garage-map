@@ -16,6 +16,10 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 
 `domain` n'importe ni React ni Expo. `storage` ne connaît que l'interface `SqlDb` : expo-sqlite dans l'appli, `node:sqlite` dans les tests. De même, le protocole de `sync` ne connaît que `ports.ts` : le module Kotlin et expo-crypto dans l'appli, `node:net` et `node:crypto` dans les tests. `src/sources.test.ts` vérifie ces dépendances.
 
+## Tests d'écran
+
+`scripts/test-screens.sh appli.apk [ancienne.apk]` joue les parcours Maestro de `.maestro/` sur un émulateur ; la CI le fait à chaque changement, et rien n'est publié s'ils échouent. L'APK publiée, arm64 seule, ne démarre pas sur l'émulateur x86_64 de GitHub : ils tournent donc sur une APK x86_64 du même code. La mise à jour est vérifiée en deux fois : les données, en passant de la 1.0.18 recompilée en x86_64 à la version courante ; la signature et le numéro de version, sur les vraies APK (`scripts/check-update.sh`).
+
 ## Décisions
 
 1. **SQLite est la seule source.** L'inventaire (quelques milliers de lignes au plus) est chargé en mémoire dans un `Snapshot` immuable, rechargé après chaque écriture. La recherche est une fonction pure sur ce `Snapshot` : pas de FTS.

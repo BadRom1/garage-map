@@ -1,0 +1,5 @@
+appId: app.garagemap
+name: Créer un meuble, y ranger un objet et le retrouver
+---
+- runFlow: ../commun/creer.yaml
+- runFlow: ../commun/retrouver.yaml

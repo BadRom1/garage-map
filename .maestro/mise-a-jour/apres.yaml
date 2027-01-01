@@ -1,0 +1,11 @@
+appId: app.garagemap
+name: Après la mise à jour, tout est encore là
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Que cherches-tu \?
+    timeout: 90000
+- tapOn: Garage
+- assertVisible: Meuble A, Armoire, 6 étagères, 1 avec du contenu
+- tapOn: Chercher
+- runFlow: ../commun/retrouver.yaml

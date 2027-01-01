@@ -1,0 +1,13 @@
+appId: app.garagemap
+name: Tout est conservé après fermeture complète
+---
+- runFlow: ../commun/creer.yaml
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Que cherches-tu \?
+    timeout: 90000
+- tapOn: Garage
+- assertVisible: Meuble A, Armoire, 6 étagères, 1 avec du contenu
+- tapOn: Chercher
+- runFlow: ../commun/retrouver.yaml

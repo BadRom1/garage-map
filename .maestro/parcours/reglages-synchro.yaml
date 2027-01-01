@@ -1,0 +1,19 @@
+appId: app.garagemap
+name: Réglages et Synchro s’ouvrent
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Ton garage est vide
+    timeout: 90000
+- tapOn: Garage
+- tapOn: Réglages, synchro et sauvegarde
+- assertVisible: Sauvegarder dans un fichier
+- tapOn: Synchro entre appareils
+- assertVisible: Associe deux appareils
+- assertVisible: Afficher le code
+- assertVisible: Scanner le code
+- tapOn: Retour
+- assertVisible: Sauvegarder dans un fichier
+- tapOn: Retour
+- assertVisible: Le garage
