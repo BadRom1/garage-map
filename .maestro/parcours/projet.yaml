@@ -22,8 +22,10 @@ name: Un projet dit ce qui manque, et l’ajoute aux courses
 - pressKey: Enter
 - assertVisible: Couper les planches
 - assertVisible: Poncer
-- hideKeyboard
+# Sans `hideKeyboard` : c’est un Retour d’Android, qui quitte l’écran si le clavier est déjà fermé.
 - tapOn: Retour
+# La liste des projets affiche aussi l’avancement : ce bouton n’est que sur le projet.
+- assertVisible: Modifier le projet
 - assertVisible: 0 étape sur 2
 - tapOn: Couper
 - assertVisible: 1 étape sur 2
@@ -35,7 +37,6 @@ name: Un projet dit ce qui manque, et l’ajoute aux courses
 - assertVisible: Déjà dans le projet
 - tapOn: Perceuse
 - inputText: Huile
-- hideKeyboard
 - tapOn: Ajouter « Huile », pas dans le garage
 - tapOn: Retour
 - assertVisible: 1 étape sur 2 · Il manque 1 chose
