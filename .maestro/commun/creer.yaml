@@ -1,8 +1,7 @@
 appId: app.garagemap
 ---
 # Depuis une appli vide : crée le meuble A, puis range « Colle bois » sur sa troisième étagère.
-- launchApp:
-    clearState: true
+- launchApp
 # Un émulateur lent peut mettre longtemps au premier lancement : on attend l’écran, pas une durée fixe.
 - extendedWaitUntil:
     visible: Ton garage est vide

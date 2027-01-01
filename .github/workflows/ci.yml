@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [boucle, boucle2, parcours, parcours2]
+        mode: [a, b, c, d]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -67,7 +67,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-spellchecker: true
-          script: scripts/test-screens.sh screens-current.apk ${{ startsWith(matrix.mode, 'boucle') && 'boucle' || 'parcours' }}
+          script: r=0; for n in 1 2 3; do scripts/test-screens.sh screens-current.apk || r=1; done; exit $r
         env:
           SCREENS_OUTPUT: ${{ runner.temp }}/screens
       - if: failure()

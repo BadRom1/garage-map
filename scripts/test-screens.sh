@@ -1,24 +1,60 @@
 #!/usr/bin/env bash
-# Diagnostic jetable : quelle fenêtre est au premier plan quand un parcours échoue ?
-set -uo pipefail
-p=app.garagemap; mode="$2"
-adb logcat -G 64M; adb root; sleep 3; adb wait-for-device
-echo "=== au départ"; adb shell dumpsys window | grep -E "mCurrentFocus|Application (Error|Not)" 
-adb shell settings put global hide_error_dialogs 1; sleep 3
-echo "=== après le réglage"; adb shell dumpsys window | grep -E "mCurrentFocus|Application (Error|Not)"
-adb install "$1"; adb logcat -c
-( while sleep 3; do echo "FOCUS $(date +%T) $(adb shell dumpsys window | grep -E 'mCurrentFocus|Application (Error|Not)' | sort -u | tr -s ' \n' ' ')"; done > focus.txt ) & w=$!
-dump() {
-  pid=$(adb shell pidof $p); echo "=== échec $1, pid $pid"
-  adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | sort | uniq -c
-  adb shell dumpsys window | grep -E "mCurrentFocus|Application (Error|Not)"
+# Joue les parcours de .maestro sur un émulateur déjà démarré. Il faut Maestro et adb.
+# Usage : test-screens.sh appli.apk [ancienne.apk] ; avec l'ancienne, teste aussi la mise à jour (même signature pour les deux).
+# Captures et journaux vont dans le dossier de SCREENS_OUTPUT.
+set -euo pipefail
+
+apk="$1"
+old_apk="${2:-}"
+flows="$(cd "$(dirname "$0")/.." && pwd)/.maestro"
+output="${SCREENS_OUTPUT:-$(mktemp -d)}"
+package=app.garagemap
+
+# Les parcours effacent les données de l'appli : jamais sur un vrai téléphone.
+serial="$(adb get-serialno)"
+[[ "$serial" == emulator-* ]] || { echo "Ces tests effacent l'inventaire : ils refusent tout appareil autre qu'un émulateur ($serial)." >&2; exit 1; }
+
+mkdir -p "$output"
+finish() {
+  local status=$?
+  adb logcat -d > "$output/logcat.txt" || true
+  # L'essentiel aussi dans la sortie : les fichiers joints à la CI ne sont pas toujours à portée.
+  if (( status )); then
+    echo '--- Journal de l'"'"'appli'
+    grep -E "$package|ANR in|ReactNative|AndroidRuntime|SoLoader|SQLite| F (DEBUG|libc) " "$output/logcat.txt" | tail -300 || true
+  fi
+  echo "Captures et journaux : $output"
 }
-for n in 1 2 3; do
-  if [ "$mode" = boucle ]; then maestro test .maestro/lancements.yaml > m.txt 2>&1 || { grep -E "FAILED" m.txt; grep -c "Assert.*COMPLETED" m.txt; dump $n; }
-  else maestro test .maestro/parcours > m.txt 2>&1; grep -E "\[(Passed|Failed)" m.txt; fi
-  echo "=== tour $n fini $(date +%T)"
+trap finish EXIT
+adb logcat -G 16M
+# Une alerte d'Android (« Pixel Launcher ne répond pas », fréquente quand l'émulateur démarre) couvrirait l'écran. Un plantage de l'appli fait toujours échouer le parcours.
+adb shell settings put global hide_error_dialogs 1
+# Celle qui est déjà affichée reste : elle part quand on arrête l'appli qu'elle concerne.
+alerts() { adb shell dumpsys window windows | grep -oE 'Application Not Responding: [a-zA-Z0-9_.]+' | sort -u | cut -d' ' -f4; }
+for _ in {1..10}; do
+  stuck="$(alerts || true)"
+  [[ -n "$stuck" ]] || break
+  for app in $stuck; do adb shell am force-stop "$app"; done
+  sleep 1
 done
-kill $w
-echo "=== fenêtres"; sed -E 's/^FOCUS [0-9:]+ //; s/Window\{[0-9a-f]+/Window{/g' focus.txt | sort | uniq -c | sort -rn | head -20
-grep -E "Application (Error|Not)" focus.txt | head -60
-echo "=== ActivityManager"; adb logcat -d -v threadtime | grep -E "ANR in|ANR |Process .* has died|FATAL|am_anr|Killing .*(launcher|$p)|Force stopping|Skipping" | grep -E "ANR|FATAL|launcher|garagemap" | tail -80
+[[ -z "$stuck" ]] || { echo "Une alerte d'Android couvre l'écran : $stuck ne répond pas." >&2; exit 1; }
+
+failed=0
+play() { maestro test --test-output-dir "$output/$1" "$flows/$2" || { failed=1; return 1; }; }
+
+adb uninstall "$package" > /dev/null 2>&1 || true
+if [[ -n "$old_apk" ]]; then
+  adb install "$old_apk"
+  if play avant mise-a-jour/avant.yaml; then
+    adb install -r "$apk"
+    play apres mise-a-jour/apres.yaml || true
+  fi
+fi
+adb install -r "$apk"
+# Chaque parcours repart d'une appli vide : un échec plus haut n'empêche pas les suivants.
+# Effacer ici et non par `clearState` : Maestro relance l'appli aussitôt, et Android, qui finit d'effacer, tue parfois celle qui vient de démarrer.
+for flow in "$flows"/parcours/*.yaml; do
+  adb shell pm clear "$package"
+  play "$(basename "$flow" .yaml)" "parcours/$(basename "$flow")" || true
+done
+exit "$failed"
