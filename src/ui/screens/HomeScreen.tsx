@@ -146,7 +146,7 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
       )}
       {toBuy + outCount > 0 && (
         <View style={styles.tiles}>
-          {toBuy > 0 && <CountCard count={toBuy} text="à racheter" label={`${plural(toBuy, 'objet')} à racheter`} onPress={() => go(() => router.navigate('/racheter'))} />}
+          {toBuy > 0 && <CountCard count={toBuy} text="à racheter" label={`${plural(toBuy, 'article')} à racheter`} onPress={() => go(() => router.navigate('/racheter'))} />}
           {outCount > 0 && <CountCard count={outCount} text={outText} label={`${plural(outCount, 'outil')} ${outText}`} onPress={() => go(() => router.push('/sortis'))} />}
         </View>
       )}

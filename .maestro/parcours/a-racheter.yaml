@@ -7,7 +7,7 @@ name: Un consommable épuisé passe dans « À racheter »
 - assertVisible: Consommable, à racheter
 - tapOn: Chercher
 # « À racheter » est écrit à plusieurs endroits : on passe par la carte de l’accueil, qui est seule à dire ceci.
-- tapOn: 1 à prévoir au prochain passage au magasin
+- tapOn: 1 article à racheter
 - assertVisible: 1 article à prévoir
 - assertVisible: Colle bois, consommable, se range en A3
 - assertNotVisible: Bientôt vide
