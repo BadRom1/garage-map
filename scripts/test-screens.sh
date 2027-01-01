@@ -15,7 +15,17 @@ serial="$(adb get-serialno)"
 [[ "$serial" == emulator-* ]] || { echo "Ces tests effacent l'inventaire : ils refusent tout appareil autre qu'un émulateur ($serial)." >&2; exit 1; }
 
 mkdir -p "$output"
-trap 'adb logcat -d > "$output/logcat.txt" || true; echo "Captures et journaux : $output"' EXIT
+finish() {
+  local status=$?
+  adb logcat -d > "$output/logcat.txt" || true
+  # L'essentiel aussi dans la sortie : les fichiers joints à la CI ne sont pas toujours à portée.
+  if (( status )); then
+    echo '--- Journal de l'"'"'appli'
+    grep -E "$package|ReactNative|AndroidRuntime|SoLoader|SQLite| F (DEBUG|libc) " "$output/logcat.txt" | tail -300 || true
+  fi
+  echo "Captures et journaux : $output"
+}
+trap finish EXIT
 adb logcat -G 16M
 # Sans cela, « L'interface système ne répond pas », fréquent au démarrage de l'émulateur, couvrirait l'écran. Un plantage de l'appli fait toujours échouer le parcours.
 adb shell settings put global hide_error_dialogs 1
