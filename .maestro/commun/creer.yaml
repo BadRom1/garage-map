@@ -1,0 +1,28 @@
+appId: app.garagemap
+---
+# Depuis une appli vide : crée le meuble A, puis range « Colle bois » sur sa troisième étagère.
+- launchApp
+# Un émulateur lent peut mettre longtemps au premier lancement : on attend l’écran, pas une durée fixe.
+- extendedWaitUntil:
+    visible: Ton garage est vide
+    timeout: 90000
+- tapOn: Ajouter un meuble
+# Les champs se touchent par leur exemple : leur nom est aussi celui du titre juste au-dessus.
+- tapOn: Armoire métallique
+- inputText: Armoire
+# Ferme le clavier.
+- pressKey: Enter
+- tapOn: Créer le meuble
+- assertVisible: Meuble A
+- assertVisible: Armoire, mur de gauche
+- tapOn: A3, vide
+- assertVisible: Sur l’étagère A3
+- tapOn: Ajouter ici, en A3
+- tapOn: mèche béton 12x160
+- inputText: Colle bois
+- tapOn: Ranger en A3
+- assertVisible: Colle bois, rangé en A3
+# Le clavier cache les onglets.
+- hideKeyboard
+- tapOn: Chercher
+- assertVisible: Que cherches-tu \?

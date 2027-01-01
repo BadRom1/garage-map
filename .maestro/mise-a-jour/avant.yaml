@@ -1,0 +1,20 @@
+appId: app.garagemap
+name: Avant la mise à jour, remplir la première version publiée
+---
+# Ce parcours s’adresse à la version 1.0.18, dont les textes ne changeront plus : ne pas l’adapter à l’appli actuelle,
+# et ne pas le remplacer par commun/creer.yaml, qui suit l’appli actuelle.
+- launchApp
+- extendedWaitUntil:
+    visible: Ton garage est vide
+    timeout: 90000
+- tapOn: Ajouter un meuble
+- tapOn: Armoire métallique
+- inputText: Armoire
+- pressKey: Enter
+- tapOn: Créer le meuble
+- tapOn: A3, vide
+- tapOn: Ajouter ici, en A3
+- tapOn: mèche béton 12x160
+- inputText: Colle bois
+- tapOn: Ranger en A3
+- assertVisible: Colle bois, rangé en A3

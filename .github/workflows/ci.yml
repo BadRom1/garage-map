@@ -13,6 +13,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  # La plus ancienne version d'où une mise à jour doit marcher.
+  FIRST_VERSION: 1.0.18
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -69,15 +73,130 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      # Sur les vraies APK, mais sans les lancer : les données après mise à jour sont vérifiées dans « screens ».
+      - name: Comparer à la première version publiée
+        if: steps.sign.outputs.signed == 'true' && github.repository == 'BadRom1/garage-map'
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/first.apk" "https://github.com/BadRom1/garage-map/releases/download/v$FIRST_VERSION/garage-map-$FIRST_VERSION.apk"
+          scripts/check-update.sh "$RUNNER_TEMP/first.apk" "garage-map-$VERSION.apk"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
       - uses: actions/upload-artifact@v7
         with:
           name: garage-map-${{ steps.version.outputs.version }}
           path: garage-map-*.apk
           if-no-files-found: error
 
+  # Pour les tests d'écran seulement. L'émulateur de GitHub est en x86_64, et l'APK publiée, arm64 seule, n'y démarre pas :
+  # SoLoader 0.12 (React Native 0.88) n'y cherche les bibliothèques que dans lib/x86_64. On recompile donc les deux versions, avec la même clé de debug.
+  screens-apk:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        build: [current, first]
+    env:
+      APK: screens-${{ matrix.build }}.apk
+    steps:
+      # La première version ne change pas : compilée une fois, puis reprise du cache.
+      - id: cache
+        if: matrix.build == 'first'
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.APK }}
+          key: screens-apk-v${{ env.FIRST_VERSION }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ matrix.build == 'first' && 'BadRom1/garage-map' || github.repository }}
+          ref: ${{ matrix.build == 'first' && format('v{0}', env.FIRST_VERSION) || '' }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      # Lit le cache du job « apk » sans en ajouter un second.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          npm ci
+          npx expo prebuild --platform android --no-install
+          (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64)
+          mv android/app/build/outputs/apk/release/app-release.apk "$APK"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screens-${{ matrix.build }}
+          path: ${{ env.APK }}
+          if-no-files-found: error
+          retention-days: 1
+
+  screens:
+    needs: screens-apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MAESTRO_VERSION: 2.14.0
+      MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+      MAESTRO_CLI_NO_ANALYTICS: 1
+      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: true
+      MAESTRO_DISABLE_UPDATE_CHECK: true
+      # 15 secondes par défaut, trop peu pour un émulateur qui vient de démarrer.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 120000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: screens-*
+          merge-multiple: true
+      - name: Installer Maestro
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/maestro.zip" "https://github.com/mobile-dev-inc/Maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Vérifier la syntaxe des parcours
+        run: find .maestro -name '*.yaml' -exec maestro check-syntax {} +
+      - name: Autoriser KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-spellchecker: true
+          script: scripts/test-screens.sh screens-current.apk screens-first.apk
+        env:
+          SCREENS_OUTPUT: ${{ runner.temp }}/screens
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: captures-et-journaux
+          path: ${{ runner.temp }}/screens
+          include-hidden-files: true
+          retention-days: 7
+
   # À part : c'est la seule étape qui peut écrire dans le dépôt, et elle n'exécute aucun code du projet ni de ses dépendances.
   release:
-    needs: apk
+    needs: [apk, screens]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.apk.outputs.signed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
