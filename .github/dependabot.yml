@@ -1,0 +1,35 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # Le SDK Expo fixe ces versions ensemble : elles montent par `npx expo install --fix`, jamais une par une.
+    # `update-types` ne bloque que les mises à jour ordinaires : les correctifs de sécurité passent toujours.
+    ignore:
+      - dependency-name: '*expo*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      # Aussi react-native-*, @types/react et les bibliothèques natives d'autres éditeurs.
+      - dependency-name: '*react*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch']
+      # eslint-config-expo 58 s'arrête à ESLint 9.
+      - dependency-name: eslint
+        update-types: ['version-update:semver-major']
+    groups:
+      npm:
+        patterns: ['*']
+      # Ceux du SDK restent à part : s'il faut en refuser un, il ne bloque pas les autres.
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+        exclude-patterns: ['*expo*', '*react*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']

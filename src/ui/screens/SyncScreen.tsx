@@ -13,6 +13,7 @@ import { Header, Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { countsText, dateText } from '../labels';
 import { errorText, run as runOnce } from '../state/actions';
+import { useNow } from '../state/clock';
 import { useBack } from '../state/hooks';
 import { useAutoSync, useSynchronizer, useSyncStatus } from '../state/InventoryProvider';
 import { useGo } from '../state/navigation';
@@ -204,6 +205,7 @@ export function SyncScreen() {
 function Status({ onAdd, onExclude, onLeft }: { onAdd: () => void; onExclude: () => void; onLeft: () => void }) {
   const autoSync = useAutoSync();
   const { syncedAt, isBusy, problem } = useSyncStatus();
+  const now = useNow();
 
   const leave = () =>
     Alert.alert('Quitter le groupe ?', 'Cet appareil garde son inventaire, mais ne se synchronisera plus. Les autres continuent sans lui. Pour revenir, il faudra scanner un nouveau code.', [
@@ -224,7 +226,7 @@ function Status({ onAdd, onExclude, onLeft }: { onAdd: () => void; onExclude: ()
       <Card style={styles.card}>
         <Title>Synchro automatique</Title>
         <Txt>Tes appareils se synchronisent tout seuls dès que l’appli est ouverte sur deux d’entre eux, sur le même Wi-Fi.</Txt>
-        {syncedAt !== null && <Txt weight="semibold">Dernière synchro : {dateText(syncedAt, Date.now())}.</Txt>}
+        {syncedAt !== null && <Txt weight="semibold">Dernière synchro : {dateText(syncedAt, now)}.</Txt>}
         {!!problem && (
           <Txt color={colors.danger} accessibilityLiveRegion="polite">
             {problem}

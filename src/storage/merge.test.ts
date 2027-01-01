@@ -415,11 +415,11 @@ describe('base copiée sur un autre téléphone', () => {
   it('une base revenue en arrière récupère ses propres changements oubliés', async () => {
     const { a, b, itemId } = await pair();
     await reopen(a, 'installation 1');
-    a.db.exec('CREATE TABLE copie AS SELECT * FROM change; CREATE TABLE objets AS SELECT * FROM item');
+    await a.db.exec('CREATE TABLE copie AS SELECT * FROM change; CREATE TABLE objets AS SELECT * FROM item');
     await a.setStock(itemId, 'out');
     await settle(a, b);
     // Désinstallée puis réinstallée : Android remet la copie d’avant ce changement.
-    a.db.exec('DELETE FROM change; INSERT INTO change SELECT * FROM copie; DELETE FROM item; INSERT INTO item SELECT * FROM objets');
+    await a.db.exec('DELETE FROM change; INSERT INTO change SELECT * FROM copie; DELETE FROM item; INSERT INTO item SELECT * FROM objets');
     const restored = { ...a, ...(await reopen(a, 'installation 2')) };
     await restored.renameItem(itemId, 'Colle à bois');
     await settle(restored, b);

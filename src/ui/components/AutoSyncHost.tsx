@@ -39,6 +39,8 @@ export function AutoSyncHost() {
   useEffect(() => {
     if (!notice || !isFree) return;
     notify(notice);
+    // La règle craint un rendu de plus : ce composant n’affiche rien, et le message ne doit partir qu’une fois.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setNotice(null);
   }, [notice, isFree]);
 

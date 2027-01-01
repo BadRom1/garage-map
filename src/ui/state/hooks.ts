@@ -10,6 +10,8 @@ export function useBack(active: boolean, onBack: () => void) {
     useCallback(() => {
       if (!active) return;
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        // La règle ne connaît que les effets de React ; useFocusEffect en est un aussi.
+        // eslint-disable-next-line react-hooks/rules-of-hooks
         handle();
         return true;
       });

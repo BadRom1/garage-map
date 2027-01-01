@@ -29,6 +29,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
 
   # Signé avec la clé du projet si les secrets existent, sinon avec la clé de debug publique du modèle Expo : ne pas publier celui-là.
