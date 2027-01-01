@@ -10,6 +10,7 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 | `src/domain/` | Règles pures : types, analyse de texte, recherche, emplacements | rien |
 | `src/storage/` | SQLite et fichiers des photos : schéma, migrations, dépôt, export/import, journal et fusion | `domain` |
 | `src/sync/` | Échange entre les appareils d’un groupe : QR code, synchro automatique, trames chiffrées, protocole, adaptateurs réseau et AES | `domain`, dont les interfaces `Replica` et `GroupStore` |
+| `src/update/` | Recherche d'une nouvelle version sur GitHub | `domain`, dont l'interface `Updates` |
 | `src/ui/` | Composants, thème, contexte React | `domain`, dont les interfaces `Inventory`, `Synchronizer` et `AutoSync` |
 | `src/app/` | Routes Expo Router, minces ; ouvre le stockage et la synchro, et les injecte dans `InventoryProvider` | `ui`, `storage`, `sync` |
 | `plugins/` | Plugin de configuration Expo : ce qu'Android copie de lui-même | rien |
@@ -114,6 +115,11 @@ Dependabot propose une fois par mois au plus une PR pour npm et une pour les act
     - **Objet supprimé** : le besoin garde son nom et redevient « pas dans le garage ».
     - **Ordre des étapes** : une position à virgule, comme les meubles. À position égale après une fusion, l'identifiant départage de la même façon partout.
     - **Versions** : protocole 6 et sauvegarde 4. Un appareil pas à jour refuse l'échange et le fichier ; les sauvegardes plus anciennes se lisent toujours.
+44. **Mise à jour** (`domain/release.ts`, `src/update/`) : l'appli lit la dernière version publiée sur GitHub, à l'ouverture puis au plus toutes les 6 heures. C'est sa seule demande à Internet. Sans connexion, elle ne dit rien.
+    - **Installation** : « Télécharger » ouvre l'adresse de l'APK dans le navigateur, et Android propose de l'installer. L'installer depuis l'appli demanderait la permission `REQUEST_INSTALL_PACKAGES`, pour un ou deux appuis de moins.
+    - **Confiance** : seule l'adresse de l'APK de ce dépôt est acceptée, et Android refuse une APK signée avec une autre clé.
+    - **« Plus tard »** n'est pas enregistré : la carte revient à l'ouverture suivante, car des appareils de versions différentes peuvent ne plus se synchroniser.
+    - **Compilation à la main** (version x.y.0) : pas de recherche automatique. Les parcours d'émulateur ne dépendent donc pas du réseau.
 
 ## Limites des prêts
 

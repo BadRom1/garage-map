@@ -14,6 +14,8 @@ const matching = (pattern: RegExp, folder = '') =>
 describe('règles du dépôt', () => {
   it('src/ui n’importe pas src/storage', () => expect(matching(/from '[^']*\/storage\/[^']*'/g, 'ui')).toEqual([]));
   it('src/ui n’importe pas src/sync', () => expect(matching(/from '[^']*\/sync\/[^']*'/g, 'ui')).toEqual([]));
+  it('src/ui n’importe pas src/update', () => expect(matching(/from '[^']*\/update\/[^']*'/g, 'ui')).toEqual([]));
+  it('src/update n’importe que src/domain', () => expect(matching(/from '\.\.\/(?!domain\/)[^']*'/g, 'update')).toEqual([]));
   it('src/sync n’importe que src/domain', () => expect(matching(/from '\.\.\/(?!domain\/)[^']*'/g, 'sync')).toEqual([]));
   it('src/storage n’importe que src/domain', () => expect(matching(/from '\.\.\/(?!domain\/)[^']*'/g, 'storage')).toEqual([]));
   it('le protocole ne dépend ni de React Native ni d’Expo', () =>

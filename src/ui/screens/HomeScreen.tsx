@@ -10,6 +10,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { EmptyCard, PlaceRow } from '../components/Rows';
 import { Header, Screen } from '../components/Screen';
 import { SectionTitle, Txt } from '../components/Txt';
+import { UpdateCard } from '../components/UpdateCard';
 import { boxTitle, furnitureSubtitle, itemStatus, plural } from '../labels';
 import { useBack } from '../state/hooks';
 import { useRecentIds, useSnapshot } from '../state/InventoryProvider';
@@ -125,6 +126,7 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
 
   return (
     <ScrollView style={styles.fill} contentContainerStyle={[styles.content, styles.idle]} keyboardShouldPersistTaps="handled">
+      <UpdateCard />
       {snapshot.furniture.length === 0 ? (
         <EmptyCard
           title="Ton garage est vide"
