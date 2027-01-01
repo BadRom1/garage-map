@@ -21,6 +21,7 @@ const isAddress = (host: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host) && host
 
 export function readCode(code: string): Pairing {
   const [app, protocol, host = '', port = '', key = '', ...rest] = code.split(':');
+  if (app === 'garagemap') throw failure('C’est l’étiquette d’une boîte. Scanne le code que l’autre appareil affiche dans « Synchro ».');
   if (app !== 'GARAGEMAP') throw failure('Ce QR code ne vient pas de Garage Map. Scanne celui que l’autre appareil affiche dans « Synchro ».');
   if (protocol !== String(PROTOCOL)) throw failure('Les deux appareils n’ont pas la même version de l’appli. Mets les deux à jour.');
   if (!isAddress(host) || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535 || !isKey(key) || rest.length) {

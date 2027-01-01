@@ -73,6 +73,7 @@ describe('code à scanner', () => {
 
   it.each([
     ['un autre QR code', 'https://exemple.fr', 'ne vient pas de Garage Map'],
+    ['l’étiquette d’une boîte', 'garagemap://boite/b-4', 'étiquette d’une boîte'],
     ['une autre version', toCode(pairing).replace(`:${PROTOCOL}:`, `:${PROTOCOL + 1}:`), 'même version'],
     ['une adresse impossible', toCode({ ...pairing, host: '192.168.1.999' }), 'illisible'],
     ['un nom de machine', toCode({ ...pairing, host: 'EXEMPLE.FR' }), 'illisible'],

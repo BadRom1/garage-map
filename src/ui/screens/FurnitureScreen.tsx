@@ -28,9 +28,9 @@ const NEW_BOX = 'new-box';
 type Edges = { first: boolean; last: boolean };
 type Row = { key: string } & Edges & ({ type: 'box'; box: Box; count: number } | { type: 'box-empty' } | { type: 'item'; item: Item });
 
-type Props = { furnitureId: string; initialSlot: number; initialItemId: string | null; token: string | null };
+type Props = { furnitureId: string; initialSlot: number; initialItemId: string | null; /** La boîte dont on a lu l’étiquette. */ initialBoxId: string | null; token: string | null };
 
-export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token }: Props) {
+export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, initialBoxId, token }: Props) {
   const inventory = useInventory();
   const router = useRouter();
   const { go } = useGo();
@@ -71,13 +71,17 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
     ];
   }, [snapshot, furnitureId, slot]);
 
-  /** Ce qui doit rester visible : le formulaire ouvert, sinon l'objet pour lequel on est venu. */
-  const targetKey = !form ? initialItemId : form.kind === 'new-box' ? NEW_BOX : form.id;
+  /** Ce qui doit rester visible : le formulaire ouvert, sinon l'objet ou la boîte pour lesquels on est venu. */
+  const targetKey = !form ? (initialItemId ?? initialBoxId) : form.kind === 'new-box' ? NEW_BOX : form.id;
+  /** Une boîte se montre avec son contenu : jusqu’à sa dernière ligne. */
+  const boxIndex = form ? -1 : rows.findIndex((row) => row.key === initialBoxId);
+  const endIndex = boxIndex < 0 ? -1 : rows.findIndex((row, i) => i > boxIndex && row.last);
   const target = useRef<ComponentRef<typeof View>>(null);
+  const targetEnd = useRef<ComponentRef<typeof View>>(null);
   const litShelf = useRef<ComponentRef<typeof View>>(null);
-  const isArriving = useRef(initialItemId !== null);
-  // La liste ne dessine d'abord que ses premières lignes : il lui faut aller jusqu'à l'objet visé.
-  const [firstRows] = useState(() => Math.max(10, rows.findIndex((row) => row.key === initialItemId) + 1));
+  const isArriving = useRef(initialItemId !== null || initialBoxId !== null);
+  // La liste ne dessine d'abord que ses premières lignes : il lui faut aller jusqu'à l'objet ou à la boîte visés.
+  const [firstRows] = useState(() => Math.max(10, endIndex + 1, rows.findIndex((row) => row.key === initialItemId) + 1));
 
   const scrollTo = async (offset: number) => {
     const isReduced = await AccessibilityInfo.isReduceMotionEnabled().catch(() => true);
@@ -92,12 +96,17 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
       new Promise<{ top: number; bottom: number } | null>((resolve) =>
         view.measureLayout(content, (_x, y, _width, height) => resolve({ top: y, bottom: y + height }), () => resolve(null)),
       );
-    const [span, shelfSpan] = await Promise.all([spanOf(target.current), !form && litShelf.current ? spanOf(litShelf.current) : null]);
+    const [span, end, shelfSpan] = await Promise.all([
+      spanOf(target.current),
+      targetEnd.current ? spanOf(targetEnd.current) : null,
+      !form && litShelf.current ? spanOf(litShelf.current) : null,
+    ]);
     // Une autre étagère a pu être choisie pendant la mesure.
     if (!span || !(form || isArriving.current)) return;
     isArriving.current = false;
-    // La photo montre où chercher : elle passe avant la ligne de l’objet.
-    const offset = photoUri && shelfSpan ? revealOffset(scroll.current, shelfSpan, span) : revealOffset(scroll.current, span, shelfSpan);
+    if (end) span.bottom = end.bottom;
+    // La photo montre où chercher : elle passe avant la ligne de l’objet, mais pas avant la boîte qu’on a déjà sous les yeux.
+    const offset = photoUri && shelfSpan && !end ? revealOffset(scroll.current, shelfSpan, span) : revealOffset(scroll.current, span, shelfSpan);
     if (offset !== null) await scrollTo(offset);
   };
 
@@ -158,18 +167,19 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
       return { text: `Boîte ${number} : créée en ${code}`, undo, restore: () => setForm({ kind: 'new-box', name }) };
     });
 
-  const renderRow = ({ item: row }: { item: Row }) => {
+  const renderRow = ({ item: row, index }: { item: Row; index: number }) => {
     const edge = [blockEdge(row.first, row.last), row.first && styles.block];
+    const ref = row.key === targetKey ? target : index === endIndex ? targetEnd : undefined;
     if (row.type === 'box') {
       return (
-        <View ref={row.key === targetKey ? target : undefined} style={edge}>
+        <View ref={ref} style={edge}>
           {renderBox(row.box, row.count)}
         </View>
       );
     }
     if (row.type === 'box-empty') {
       return (
-        <View style={[edge, styles.emptyBox]}>
+        <View ref={ref} style={[edge, styles.emptyBox]}>
           <Txt>Cette boîte est vide pour l’instant.</Txt>
         </View>
       );
@@ -177,7 +187,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
     const { item } = row;
     const open = openItemId === item.id;
     return (
-      <View ref={row.key === targetKey ? target : undefined} style={row.first && styles.block}>
+      <View ref={ref} style={row.first && styles.block}>
         <ItemLine
           item={item}
           open={open}
@@ -213,10 +223,11 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
 
   const renderBox = (box: Box, count: number) => {
     const editing = form?.kind === 'box' && form.id === box.id;
+    const isScanned = box.id === initialBoxId;
     return (
-      <View style={styles.box}>
+      <View style={[styles.box, isScanned && styles.scanned]}>
         <View style={styles.boxBar}>
-          <Txt weight="bold" style={styles.boxName} accessibilityRole="header">
+          <Txt weight="bold" style={styles.boxName} accessibilityRole="header" accessibilityState={isScanned ? { selected: true } : undefined}>
             {boxTitle(box)}
           </Txt>
           {!editing && (
@@ -395,6 +406,7 @@ const styles = StyleSheet.create({
   waiting: { marginTop: 10 },
   block: { marginTop: 10 },
   box: { gap: 8, paddingVertical: 6, paddingLeft: 14, paddingRight: 10, backgroundColor: colors.cardboard },
+  scanned: { backgroundColor: colors.yellow },
   boxBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },
   boxName: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
   boxActions: { flexDirection: 'row', gap: 10 },

@@ -180,6 +180,19 @@ describe('doublons', () => {
   });
 });
 
+describe('boîte supprimée', () => {
+  it('se retrouve par son étiquette, et seulement tant qu’elle est supprimée', async () => {
+    const { boxId, boxed } = await fill();
+    expect(await inventory.getRemovedBox(boxId)).toBeNull();
+    await inventory.removeItem(boxed);
+    const undo = await inventory.removeBox(boxId);
+    expect(await inventory.getRemovedBox(boxId)).toMatchObject({ id: boxId, number: 1, name: 'Chevilles' });
+    expect(await inventory.getRemovedBox('inconnue')).toBeNull();
+    await undo();
+    expect(await inventory.getRemovedBox(boxId)).toBeNull();
+  });
+});
+
 describe('type d’objet', () => {
   it('change le type en remettant l’état à zéro, et annule tout d’un coup', async () => {
     const { loose } = await fill();

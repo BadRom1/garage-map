@@ -1,0 +1,13 @@
+appId: app.garagemap
+name: Un lien d’étiquette ouvre l’appli, sans rien modifier
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Ton garage est vide
+    timeout: 90000
+# Ce que fait l’appareil photo d’Android quand il ouvre le QR code d’une boîte.
+- openLink: garagemap://boite/inconnue
+- assertVisible: Cette boîte n’est pas dans ton inventaire
+- assertVisible: Scanner une autre étiquette
+- tapOn: Retour
+- assertVisible: Ton garage est vide

@@ -91,6 +91,15 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
     - **Recherche** : un outil trouvé seulement par son emprunteur vient en dernier, dans un groupe à part. Le reste des résultats ne change pas.
     - **Versions d'avant** : elles refuseraient toute synchro contenant un prêt, d'où une nouvelle version du protocole (5). Chacun garde ses changements, et tout se rejoint une fois les appareils à jour. La sauvegarde passe en version 3 ; les versions 1 et 2 se lisent toujours.
 39. **Partager la liste à racheter** : `Share` de React Native envoie un texte simple (`shoppingText`), sans fichier ni dépendance.
+40. **Étiquettes des boîtes** (`domain/boxCode.ts`) : le QR code contient `garagemap://boite/<identifiant de la boîte>`, et rien d'autre. **Ce format est figé** : des étiquettes sont collées pour des années, et toute version future doit le lire. Un test le fixe.
+    - **Identifiant seul** : il ne change jamais, et il est le même sur tous les appareils du groupe et après une restauration. Numéro, nom et emplacement sont lus dans l'inventaire au moment du scan. Ce qui est imprimé en clair, lui, peut vieillir.
+    - **Pas de numéro de version** : un autre format prendrait un autre mot que `boite`. Une version de l'appli qui ne le connaît pas dit que l'étiquette ne se lit pas et propose de mettre l'appli à jour.
+    - **Une adresse, en minuscules** : l'appareil photo d'Android peut ainsi ouvrir l'appli. En majuscules, le QR code serait un peu moins dense, mais Android ne reconnaîtrait pas le schéma.
+    - **Lien venu d'une autre appli** (`app/+native-intent.ts`) : seul celui d'une boîte est accepté, et il ne fait qu'afficher. Les autres écrans ne s'ouvrent plus de l'extérieur.
+    - **Code sans boîte** : une boîte supprimée reste dans la base, donc l'appli peut le dire, avec son nom. Un identifiant jamais vu vient d'un autre inventaire ou d'un appareil pas encore synchronisé : rien ne permet de les distinguer.
+41. **Planche à imprimer** (`ui/stickers.ts`) : une page HTML confiée à `expo-print`, qui ouvre l'écran d'impression d'Android ; on peut aussi y enregistrer un PDF. Tout se fait hors ligne. `expo-print` n'ajoute rien au manifeste.
+    - **Taille** : 12 étiquettes de 94 × 42 mm par feuille A4. Le QR code fait 34 mm avec sa marge, 28 mm sans, et chaque module 0,75 mm : lisible à une trentaine de centimètres, avec de la réserve si l'imprimante réduit un peu. La correction Q tolère un quart de surface abîmée.
+    - **Réglages du téléphone** : la taille du texte d'Android agrandirait aussi la planche. `textZoom: 100` l'évite ; le code Android d'`expo-print` le lit, même si le type de `printAsync` ne le dit pas.
 
 ## Limites des prêts
 
@@ -105,6 +114,13 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 - **Taille** : 20 photos font au plus 10 Mo, soit 14 Mo dans la sauvegarde, préparée en mémoire. Les Réglages annoncent ce poids. Elles ne sont pas dans la copie d'Android sur Internet (37) : après une telle restauration, elles reviennent par la synchro ou par un fichier de sauvegarde.
 - **Image abîmée sur le disque** : elle n'est repérée, puis redemandée, que lorsqu'on la lit pour l'envoyer ou la sauvegarder. En attendant, le dessin la remplace.
 - **Android 9 et avant** : la prise de vue demande aussi l'accès au stockage, exigé par `expo-image-picker`.
+
+## Limites des étiquettes
+
+- **Essais sur Android** : le scan, l'écran d'impression et le rendu de la planche par la WebView ne sont vérifiables que sur téléphone. La planche a été vérifiée avec Chromium.
+- **Appareil photo d'Android** : selon le téléphone, il propose d'ouvrir l'appli ou n'affiche que le texte du code. Le scan depuis l'appli ne dépend pas de lui.
+- **Nom long** : coupé à trois lignes sur l'étiquette.
+- **Feuille entamée** : l'impression commence toujours en haut à gauche.
 
 ## Limites de la fusion
 
