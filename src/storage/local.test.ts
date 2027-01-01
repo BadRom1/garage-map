@@ -106,7 +106,8 @@ describe('clé du groupe', () => {
       close();
     }
     expect(steps).toBeGreaterThan(10);
-  });
+    // Une ouverture sur le disque par arrêt possible : plusieurs secondes sur une machine lente.
+  }, 30_000);
 
   it('est oubliée, et effacée, si la base d’une version précédente vient d’un autre téléphone', async () => {
     await openOldPhone();
