@@ -23,8 +23,8 @@ export function SettingsScreen() {
           <Txt size={18} weight="bold" accessibilityRole="header">
             Synchro
           </Txt>
-          <Txt>Met les deux téléphones d’accord quand ils sont sur le même Wi-Fi. Rien ne passe par Internet.</Txt>
-          <Button label="Synchroniser avec l’autre téléphone" big onPress={() => go(() => router.push('/synchro'))} />
+          <Txt>Une fois associés, les deux téléphones se mettent d’accord tout seuls quand l’appli est ouverte sur chacun, sur le même Wi-Fi. Rien ne passe par Internet.</Txt>
+          <Button label="Synchro avec l’autre téléphone" big onPress={() => go(() => router.push('/synchro'))} />
         </Card>
         <Card style={styles.card}>
           <Txt size={18} weight="bold" accessibilityRole="header">

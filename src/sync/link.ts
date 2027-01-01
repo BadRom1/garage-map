@@ -1,9 +1,7 @@
+import type { Side } from '../domain/replica';
 import { failure } from './errors';
 import { toHex } from './pairing';
 import type { ByteChannel, Sealer } from './ports';
-
-/** Celui qui affiche le code, et celui qui le scanne. */
-export type Side = 'host' | 'guest';
 
 export const CHUNK = 64 * 1024;
 /** Le vecteur d’initialisation (12) et la signature (16) d’AES-GCM. */

@@ -9,6 +9,7 @@ export const toasts = createStore<{ current: Toast | null }>({ current: null });
 
 let nextToastId = 1;
 const show = (toast: Done, isError: boolean) => toasts.set({ current: { ...toast, id: nextToastId++, isError, shownAt: Date.now() } });
+export const notify = (text: string) => show({ text }, false);
 export const hideToast = () => toasts.set({ current: null });
 
 /** Un message ne suit pas l'utilisateur d'écran en écran, sauf si c'est l'action annoncée qui vient d'en changer. */

@@ -38,11 +38,11 @@ export function Button({ label, onPress, variant = 'primary', accessibilityLabel
   );
 }
 
-type IconButtonProps = { icon: IconName; label: string; onPress: () => void; onLongPress?: () => void; color?: string; size?: number; style?: StyleProp<ViewStyle> };
+type IconButtonProps = { icon: IconName; label: string; onPress: () => void; onLongPress?: () => void; color?: string; size?: number; disabled?: boolean; style?: StyleProp<ViewStyle> };
 
-export function IconButton({ icon, label, onPress, onLongPress, color, size = 24, style }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, onLongPress, color, size = 24, disabled, style }: IconButtonProps) {
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityLabel={label} android_ripple={{ ...ripple, borderless: true, radius: 24 }} style={[styles.icon, style]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} android_ripple={{ ...ripple, borderless: true, radius: 24 }} style={[styles.icon, disabled && styles.disabled, style]}>
       <Icon name={icon} color={color} size={size} />
     </Pressable>
   );
@@ -91,6 +91,7 @@ const styles = StyleSheet.create({
   label: { textAlign: 'center' },
   underline: { textDecorationLine: 'underline' },
   icon: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: 0.3 },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   // Chaque choix prend la largeur de son texte, et passe à la ligne si le texte est agrandi.
   option: { flexGrow: 1, minWidth: TOUCH, minHeight: TOUCH, paddingHorizontal: 6, paddingVertical: 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

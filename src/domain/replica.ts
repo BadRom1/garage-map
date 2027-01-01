@@ -26,3 +26,23 @@ export interface Replica {
    */
   merge(lines: readonly ChangeLine[]): Promise<void>;
 }
+
+/** `host` attend l’autre téléphone, `guest` se connecte à lui. */
+export type Side = 'host' | 'guest';
+
+/** L’autre téléphone, associé une seule fois par QR code. Qui a la clé peut lire et modifier l’inventaire. */
+export type Association = {
+  /** AES-256 : 64 chiffres hexadécimaux. */
+  key: string;
+  /** Notre rôle dans toutes les synchros automatiques : celui qui avait affiché le code attend. */
+  side: Side;
+  /** Dernière synchro réussie, en millisecondes. */
+  syncedAt: number;
+};
+
+/** Propre à cette installation : ni journalisée, ni sauvegardée, et oubliée si la base est une copie. */
+export interface AssociationStore {
+  getAssociation(): Promise<Association | null>;
+  /** null : oublier l’autre téléphone. */
+  setAssociation(association: Association | null): Promise<void>;
+}

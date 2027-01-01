@@ -2,8 +2,8 @@
 
 1. **Version locale** (en cours) : meubles, boîtes, objets, recherche, liste à racheter, sauvegarde.
 2. **Synchro** entre deux téléphones sur le même Wi-Fi, sans serveur ni relais (en cours).
-   - Fait : fusion, échange par QR code à chaque synchro, étiquettes en double.
-   - À faire : essai sur deux téléphones, puis synchro sans QR code (découverte automatique, clé mémorisée).
+   - Fait : fusion, association par QR code, synchro automatique quand les deux applis sont ouvertes, étiquettes en double.
+   - À faire : essai sur deux téléphones.
 3. **Photos des meubles.** L'ordre avec la synchro peut changer après usage.
 
 ## Photos des meubles

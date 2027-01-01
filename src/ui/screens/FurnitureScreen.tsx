@@ -3,8 +3,8 @@ import { useCallback, useMemo, useRef, useState, type ComponentRef } from 'react
 import { AccessibilityInfo, FlatList, StyleSheet, View } from 'react-native';
 import type { Undo } from '../../domain/inventory';
 import { findFurniture, itemsInBox, shelfCode, shelfContents } from '../../domain/places';
-import type { Box, Item } from '../../domain/types';
-import { Button } from '../components/Button';
+import type { Box, Item, ItemKind } from '../../domain/types';
+import { Button, IconButton } from '../components/Button';
 import { FurnitureDrawing } from '../components/FurnitureDrawing';
 import { ItemLine } from '../components/ItemLine';
 import { NameForm } from '../components/NameForm';
@@ -15,7 +15,7 @@ import { Txt } from '../components/Txt';
 import { boxTitle, shelfPhrase, STOCKS } from '../labels';
 import { revealOffset } from '../reveal';
 import { run } from '../state/actions';
-import { useBack } from '../state/hooks';
+import { useBack, useFrozen } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
 import { landing, useGo } from '../state/navigation';
 import { rememberItem, session } from '../state/session';
@@ -29,13 +29,13 @@ type Row = { key: string } & Edges & ({ type: 'box'; box: Box; count: number } |
 type Props = { furnitureId: string; initialSlot: number; initialItemId: string | null; token: string | null };
 
 export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token }: Props) {
-  const snapshot = useSnapshot();
   const inventory = useInventory();
   const router = useRouter();
   const { go } = useGo();
   const [pickedSlot, setPickedSlot] = useState(initialSlot);
   const [openItemId, setOpenItemId] = useState(initialItemId);
   const [form, setForm] = useState<Form | null>(null);
+  const snapshot = useFrozen(useSnapshot(), form !== null);
 
   const list = useRef<FlatList<Row>>(null);
   const scroll = useRef({ offset: 0, height: 0, titleY: 0 });
@@ -117,7 +117,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
     setForm(null);
     // Sur un meuble haut, le contenu de l'étagère serait sinon sous le bas de l'écran.
     const { offset, height, titleY } = scroll.current;
-    const wanted = titleY - height + 200;
+    const wanted = titleY - height + 240;
     if (height > 0 && offset < wanted) void scrollTo(wanted);
   };
 
@@ -127,6 +127,23 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
       after?.();
       return { text, undo, restore };
     });
+
+  /** N’enregistre que ce qui a été changé dans le formulaire : l’autre téléphone a pu changer le reste. */
+  const editItem = (item: Item, name: string, kind: ItemKind) => {
+    const newKind = kind === item.kind ? undefined : kind;
+    if (name === item.name && !newKind) return setForm(null);
+    change(
+      `rename:${item.id}`,
+      `${name} : modifié`,
+      () => (name === item.name && newKind ? inventory.setKind(item.id, newKind) : inventory.renameItem(item.id, name, newKind)),
+      () => setForm(null),
+    );
+  };
+
+  const renameBox = (box: Box, name: string) => {
+    if (name === box.name) return setForm(null);
+    change(`rename:${box.id}`, `Boîte ${box.number} : renommée`, () => inventory.renameBox(box.id, name), () => setForm(null));
+  };
 
   const createBox = (name: string) =>
     void run('new-box', async () => {
@@ -176,7 +193,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
           }}
           onStartRename={() => setForm({ kind: 'item', id: item.id })}
           onCancelRename={() => setForm(null)}
-          onRename={(name, kind) => change(`rename:${item.id}`, `${name} : modifié`, () => inventory.renameItem(item.id, name, kind), () => setForm(null))}
+          onRename={(name, kind) => editItem(item, name, kind)}
           onRemove={() =>
             change(`remove:${item.id}`, `${item.name} : supprimé`, () => inventory.removeItem(item.id), () => setOpenItemId(null), () => setOpenItemId(item.id))
           }
@@ -217,7 +234,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
               initial={box.name}
               submitLabel="Enregistrer"
               cancelLabel="Annuler la modification"
-              onSubmit={(name) => change(`rename:${box.id}`, `Boîte ${box.number} : renommée`, () => inventory.renameBox(box.id, name), () => setForm(null))}
+              onSubmit={(name) => renameBox(box, name)}
               onCancel={() => setForm(null)}
             />
             {count === 0 ? (
@@ -234,6 +251,13 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
         )}
       </View>
     );
+  };
+
+  /** Passe à l’étagère voisine sans remonter jusqu’au dessin du meuble. */
+  const renderStep = (icon: 'up' | 'down', next: number) => {
+    const word = furniture.kind === 'drawers' ? `Tiroir ${icon === 'up' ? 'précédent' : 'suivant'}` : `Étagère ${icon === 'up' ? 'précédente' : 'suivante'}`;
+    const exists = next >= 1 && next <= furniture.slots;
+    return <IconButton icon={icon} label={exists ? `${word}, ${furniture.letter}${next}` : word} disabled={!exists} onPress={() => pickSlot(next)} />;
   };
 
   return (
@@ -265,9 +289,13 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
               onLayout={(e) => {
                 scroll.current.titleY = e.nativeEvent.layout.y;
               }}>
-              <Txt size={18} weight="bold" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.fill}>
-                {shelfPhrase(furniture, code)}
-              </Txt>
+              <View style={styles.shelfTitle}>
+                <Txt size={18} weight="bold" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.fill}>
+                  {shelfPhrase(furniture, code)}
+                </Txt>
+                {renderStep('up', slot - 1)}
+                {renderStep('down', slot + 1)}
+              </View>
               <Button
                 label="Ajouter ici"
                 accessibilityLabel={`Ajouter ici, en ${code}`}
@@ -329,7 +357,9 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   content: { padding: 16, paddingBottom: 108 },
-  shelfBar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 8 },
+  // Sur un écran étroit, « Ajouter ici » passe à la ligne.
+  shelfBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: 8 },
+  shelfTitle: { flexGrow: 1, flexShrink: 1, flexBasis: 240, flexDirection: 'row', alignItems: 'center' },
   block: { marginTop: 10 },
   box: { gap: 8, paddingVertical: 6, paddingLeft: 14, paddingRight: 10, backgroundColor: colors.cardboard },
   boxBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10 },

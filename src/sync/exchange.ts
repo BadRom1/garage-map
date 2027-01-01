@@ -1,15 +1,15 @@
 import { InventoryError } from '../domain/inventory';
-import type { ChangeLine, Replica, VersionVector } from '../domain/replica';
+import type { ChangeLine, Replica, Side, VersionVector } from '../domain/replica';
 import type { EntityKind } from '../domain/rules';
 import type { SyncCounts, SyncReport } from '../domain/synchronizer';
 import { failure } from './errors';
-import type { Link, Side } from './link';
-import { PROTOCOL } from './pairing';
+import { CUT, type Link } from './link';
+import { isKey, KEY_SIZE, PROTOCOL, toHex } from './pairing';
 import type { SyncCrypto } from './ports';
 
 type Hello = { protocol: number; nonce: number[]; version: VersionVector };
-/** Les lignes que l’autre n’a pas, et ce que l’émetteur connaît. `done` : nos deux journaux sont identiques. */
-type Turn = { version: VersionVector; lines: ChangeLine[]; done: boolean };
+/** Les lignes que l’autre n’a pas, et ce que l’émetteur connaît. `done` : nos deux journaux sont identiques. `key` : la clé de l’association, avec `done`. */
+type Turn = { version: VersionVector; lines: ChangeLine[]; done: boolean; key?: string };
 type Abort = { abort: string };
 
 const NONCE_SIZE = 16;
@@ -19,7 +19,20 @@ const TURN_MS = 60_000;
 /** Deux suffisent, trois avec des réparations. Au-delà, quelque chose ne converge pas. */
 const MAX_TURNS = 10;
 
-const isSame = (a: VersionVector, b: VersionVector) => {
+/** `version` : ce que les deux téléphones connaissent à la fin. */
+export type Outcome = { report: SyncReport; version: VersionVector };
+
+type Options = {
+  /** L’autre a prouvé qu’il a la clé et qu’il répond à cette connexion-ci, pas à une ancienne enregistrée. */
+  onTrusted?: () => void;
+  /**
+   * Associe les deux téléphones à la fin de l’échange, avec une clé que `guest` tire au hasard.
+   * `guest` l’enregistre avant de l’envoyer, `host` avant d’accuser réception : si l’accusé arrive, les deux l’ont ; sinon `guest` échoue.
+   */
+  associate?: (key: string) => Promise<void>;
+};
+
+export const isSame = (a: VersionVector, b: VersionVector) => {
   const devices = Object.keys(a);
   return devices.length === Object.keys(b).length && devices.every((device) => a[device] === b[device]);
 };
@@ -35,24 +48,20 @@ function createCounter() {
 /**
  * Échange les lignes manquantes, chacun son tour, jusqu’à ce que les deux journaux soient identiques.
  * Un tour est fusionné en entier ou pas du tout : une coupure ne laisse rien à moitié fait.
- * `onTrusted` : l’autre a prouvé qu’il a la clé et qu’il répond à cette connexion-ci, pas à une ancienne enregistrée.
  */
-export async function exchange(link: Link, side: Side, replica: Replica, crypto: Pick<SyncCrypto, 'randomBytes'>, onTrusted: () => void = () => {}): Promise<SyncReport> {
+export async function exchange(link: Link, side: Side, replica: Replica, crypto: Pick<SyncCrypto, 'randomBytes'>, { onTrusted, associate }: Options = {}): Promise<Outcome> {
   const received = createCounter();
   const sent = createCounter();
   const nonce = [...crypto.randomBytes(NONCE_SIZE)];
 
   const sendHello = async () => link.send({ protocol: PROTOCOL, nonce, version: await replica.getVersion() } satisfies Hello);
-  const receiveHello = async (): Promise<Hello> => {
-    const hello = (await link.receive(HANDSHAKE_MS)) as Hello;
-    if (hello.protocol !== PROTOCOL) throw failure('Les deux téléphones n’ont pas la même version de l’appli. Mets les deux à jour.');
-    return hello;
-  };
 
-  // Celui qui affiche le code ne dit rien avant d’avoir lu un premier message chiffré avec la clé.
+  // `host` ne dit rien avant d’avoir lu un premier message chiffré avec la clé.
   if (side === 'guest') await sendHello();
-  const hello = await receiveHello();
+  const hello = (await link.receive(HANDSHAKE_MS)) as Hello;
   if (side === 'host') await sendHello();
+  // Après avoir répondu : l’autre saura lui aussi pourquoi ça s’arrête.
+  if (hello.protocol !== PROTOCOL) throw failure('Les deux téléphones n’ont pas la même version de l’appli. Mets les deux à jour.');
   link.bind(Uint8Array.from(side === 'host' ? [...nonce, ...hello.nonce] : [...hello.nonce, ...nonce]));
   let theirs = hello.version;
 
@@ -72,35 +81,42 @@ export async function exchange(link: Link, side: Side, replica: Replica, crypto:
     // Lu après les lignes : une saisie faite entre les deux donne un tour de plus, jamais une ligne oubliée.
     const version = await replica.getVersion();
     const done = isSame(version, theirs);
-    await link.send({ version, lines, done } satisfies Turn);
+    let key: string | undefined;
+    if (done && associate) {
+      key = toHex(crypto.randomBytes(KEY_SIZE));
+      await orAbort(associate(key));
+    }
+    await link.send({ version, lines, done, key } satisfies Turn);
     sent.add(lines);
     return done;
   }
 
   async function receiveTurn(timeoutMs = TURN_MS): Promise<boolean> {
     const message = (await link.receive(timeoutMs)) as Turn | Abort;
-    onTrusted();
+    onTrusted?.();
     if ('abort' in message) throw failure(message.abort);
     await orAbort(replica.merge(message.lines));
     received.add(message.lines);
     theirs = message.version;
+    if (message.done && associate) await orAbort(isKey(message.key) ? associate(message.key) : Promise.reject(failure(CUT)));
     return message.done;
   }
 
-  const report = (): SyncReport => ({ received: received.counts(), sent: sent.counts() });
+  const outcome = (): Outcome => ({ report: { received: received.counts(), sent: sent.counts() }, version: theirs });
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     if (side === 'host') {
       if (await receiveTurn(turn ? TURN_MS : HANDSHAKE_MS)) {
         await link.send('ok');
-        return report();
+        return outcome();
       }
       await sendTurn();
     } else {
       if (await sendTurn()) {
-        // L’autre a tout : on lui laisse le temps de le lire. Un accusé perdu n’y change rien.
-        await link.receive(HANDSHAKE_MS).catch(() => undefined);
-        return report();
+        // L’autre a tout : on lui laisse le temps de le lire. Un accusé perdu n’y change rien, sauf pour l’association.
+        const answer = await link.receive(HANDSHAKE_MS).catch(() => null);
+        if (associate && answer !== 'ok') throw failure('Les deux inventaires sont à jour, mais l’association n’est pas confirmée. Recommence avec un nouveau code.');
+        return outcome();
       }
       await receiveTurn();
     }

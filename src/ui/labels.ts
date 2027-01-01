@@ -24,13 +24,30 @@ export function countsText({ furniture, box, item }: SyncCounts): string {
   return parts.length ? `${parts.join(', ')} et ${last}` : last || 'rien';
 }
 
+type Duplicates = ReturnType<typeof findDuplicates>;
+
 /** null s’il n’y en a pas. */
-export function duplicatesText({ furniture, boxes }: ReturnType<typeof findDuplicates>): string | null {
+export function duplicatesText({ furniture, boxes }: Duplicates): string | null {
   const texts = [
     furniture.length > 0 && `Des meubles ont la même lettre : ${furniture.map(([{ letter }]) => letter).join(', ')}.`,
     boxes.length > 0 && `Des boîtes ont le même numéro : ${boxes.map(([{ number }]) => number).join(', ')}.`,
   ].filter(Boolean);
   return texts.join(' ') || null;
+}
+
+/** Les étiquettes en double maintenant, mais pas `before`. */
+export function newDuplicates(before: Duplicates, now: Duplicates): Duplicates {
+  const letters = new Set(before.furniture.map(([{ letter }]) => letter));
+  const numbers = new Set(before.boxes.map(([{ number }]) => number));
+  return { furniture: now.furniture.filter(([{ letter }]) => !letters.has(letter)), boxes: now.boxes.filter(([{ number }]) => !numbers.has(number)) };
+}
+
+/** « aujourd’hui à 14:05 », ou « le 03/02/2026 à 14:05 ». */
+export function dateText(ms: number, now: number): string {
+  const date = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = date.toDateString() === new Date(now).toDateString() ? 'aujourd’hui' : `le ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  return `${day} à ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export const boxTitle = (box: Box) => `Boîte ${box.number} · ${box.name}`;

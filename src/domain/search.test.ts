@@ -117,9 +117,13 @@ describe('search', () => {
     const items = Array.from({ length: 3000 }, (_, i) => makeItem(`x${i}`, `${names[i % names.length]} lot ${i}`, { furnitureId: 'f-A', slot: 1 }));
     const big: Snapshot = { ...GARAGE, items };
     for (const query of ['foret béton 12', '12', 'perseuse', 'A1']) {
-      const start = performance.now();
-      search(big, query);
-      expect(performance.now() - start, query).toBeLessThan(60);
+      // La meilleure de trois : une machine occupée ralentit une mesure, pas toutes.
+      const times = Array.from({ length: 3 }, () => {
+        const start = performance.now();
+        search(big, query);
+        return performance.now() - start;
+      });
+      expect(Math.min(...times), query).toBeLessThan(60);
     }
   });
 });

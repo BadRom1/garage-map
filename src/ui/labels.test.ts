@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countsText, duplicatesText } from './labels';
+import { countsText, dateText, duplicatesText, newDuplicates } from './labels';
 
 describe('bilan de la synchro', () => {
   it.each([
@@ -19,4 +19,16 @@ describe('doublons', () => {
     [{ furniture: [], boxes: [boxes] }, 'Des boîtes ont le même numéro : 3.'],
     [{ furniture: [furniture], boxes: [boxes] }, 'Des meubles ont la même lettre : A. Des boîtes ont le même numéro : 3.'],
   ])('cas %#', (duplicates, text) => expect(duplicatesText(duplicates)).toBe(text));
+
+  it('ne signale que ceux qui viennent d’apparaître', () => {
+    const both = { furniture: [furniture], boxes: [boxes] };
+    expect(newDuplicates({ furniture: [furniture], boxes: [] }, both)).toEqual({ furniture: [], boxes: [boxes] });
+    expect(newDuplicates(both, both)).toEqual({ furniture: [], boxes: [] });
+  });
+});
+
+it('date de la dernière synchro', () => {
+  const at = new Date(2026, 1, 3, 9, 5).getTime();
+  expect(dateText(at, new Date(2026, 1, 3, 23, 59).getTime())).toBe('aujourd’hui à 09:05');
+  expect(dateText(at, new Date(2026, 1, 4, 0, 1).getTime())).toBe('le 03/02/2026 à 09:05');
 });
