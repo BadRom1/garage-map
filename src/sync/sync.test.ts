@@ -22,7 +22,7 @@ async function openPhone(name: string): Promise<Phone> {
   cleanups.push(() => db.close());
   let ids = 0;
   let now = 1_000;
-  return openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name, photos: createMemoryPhotos() });
+  return openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name, photos: createMemoryPhotos(), openLocalDb: async () => openNodeDb() });
 }
 
 const shelves = (letter: string): FurnitureInput => ({ letter, name: 'Étagère', zone: 'Mur du fond', kind: 'shelves', slots: 6 });

@@ -24,7 +24,7 @@ async function openPhone(name = 'a', db = openNodeDb(), photos = createMemoryPho
   opened.add(db);
   let ids = 0;
   const clock = { now };
-  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now, photos });
+  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now, photos, openLocalDb: async () => openNodeDb() });
   const { files } = photos;
   return { ...inventory, db, photos, files, clock, furniture: (id: string) => inventory.getSnapshot().furniture.find((one) => one.id === id) as Furniture };
 }

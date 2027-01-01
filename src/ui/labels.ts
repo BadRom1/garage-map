@@ -56,6 +56,10 @@ export function dateText(ms: number, now: number): string {
   return `${day} à ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/** « Confirmée » : Android ne dit pas ce qu’un fichier partagé est devenu, et les versions d’avant ne retenaient rien. */
+export const backupText = (savedAt: number | null, now: number) =>
+  `Dernière sauvegarde confirmée sur cet appareil : ${savedAt === null ? 'jamais' : dateText(savedAt, now)}.`;
+
 export const boxTitle = (box: Box) => `Boîte ${box.number} · ${box.name}`;
 export const furnitureSubtitle = (f: Furniture) => `${f.name}, ${lowerFirst(f.zone)}`;
 export const shelfPhrase = (f: Furniture, code: string) =>

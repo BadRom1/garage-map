@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet } from 'react-native';
 import { Button, IconButton } from '../components/Button';
+import { BackupCard } from '../components/BackupCard';
 import { DuplicatesCard } from '../components/DuplicatesCard';
 import { FurnitureGrid } from '../components/FurnitureGrid';
 import { EmptyCard } from '../components/Rows';
@@ -36,6 +37,7 @@ export function GarageScreen() {
         ) : (
           <>
             <DuplicatesCard />
+            <BackupCard />
             <FurnitureGrid snapshot={snapshot} onOpen={(f) => open.shelf({ furnitureId: f.id, slot: 1 })} />
             <Button label="Ajouter un meuble" variant="outline" big onPress={addFurniture} />
           </>
