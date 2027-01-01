@@ -134,7 +134,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
       return { text, undo, restore };
     });
 
-  /** N’enregistre que ce qui a été changé dans le formulaire : l’autre téléphone a pu changer le reste. */
+  /** N’enregistre que ce qui a été changé dans le formulaire : un autre appareil a pu changer le reste. */
   const editItem = (item: Item, name: string, kind: ItemKind) => {
     const newKind = kind === item.kind ? undefined : kind;
     if (name === item.name && !newKind) return setForm(null);

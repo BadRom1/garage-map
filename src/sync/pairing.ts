@@ -1,7 +1,7 @@
 import { failure } from './errors';
 
-/** À augmenter dès qu’un téléphone resté à l’ancienne version ne saurait plus lire les messages. */
-export const PROTOCOL = 3;
+/** À augmenter dès qu’un appareil resté à l’ancienne version ne saurait plus lire les messages. */
+export const PROTOCOL = 4;
 
 /** AES-256. */
 export const KEY_SIZE = 32;
@@ -21,10 +21,10 @@ const isAddress = (host: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(host) && host
 
 export function readCode(code: string): Pairing {
   const [app, protocol, host = '', port = '', key = '', ...rest] = code.split(':');
-  if (app !== 'GARAGEMAP') throw failure('Ce QR code ne vient pas de Garage Map. Scanne celui que l’autre téléphone affiche dans « Synchroniser ».');
-  if (protocol !== String(PROTOCOL)) throw failure('Les deux téléphones n’ont pas la même version de l’appli. Mets les deux à jour.');
+  if (app !== 'GARAGEMAP') throw failure('Ce QR code ne vient pas de Garage Map. Scanne celui que l’autre appareil affiche dans « Synchro ».');
+  if (protocol !== String(PROTOCOL)) throw failure('Les deux appareils n’ont pas la même version de l’appli. Mets les deux à jour.');
   if (!isAddress(host) || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535 || !isKey(key) || rest.length) {
-    throw failure('Ce QR code est illisible. Affiche-en un nouveau sur l’autre téléphone.');
+    throw failure('Ce QR code est illisible. Affiche-en un nouveau sur l’autre appareil.');
   }
   return { host, port: Number(port), key: fromHex(key) };
 }

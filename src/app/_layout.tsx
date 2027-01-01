@@ -55,7 +55,7 @@ async function openServices(): Promise<Services> {
     crypto: expoCrypto,
     clock: systemClock,
   });
-  return { inventory, autoSync, synchronizer: createSynchronizer(inventory, transport, expoCrypto, autoSync.associate) };
+  return { inventory, autoSync, synchronizer: createSynchronizer(inventory, transport, expoCrypto, autoSync.membership) };
 }
 
 export default function RootLayout() {

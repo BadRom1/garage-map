@@ -50,14 +50,14 @@ function isValidValue(check: Check, value: unknown): boolean {
   }
 }
 
-/** Les lignes viennent d’un autre téléphone : rien n’est cru sur parole, quel que soit le type annoncé. */
+/** Les lignes viennent d’un autre appareil : rien n’est cru sur parole, quel que soit le type annoncé. */
 export function checkLines(lines: readonly ChangeLine[]): ChangeLine[] {
   if (!Array.isArray(lines)) throw syncError('les données reçues sont illisibles.');
   return lines.map((line: unknown) => {
     if (!isRecord(line) || !isClock(line.clock) || !isId(line.deviceId) || !isId(line.entityId)) throw syncError('les données reçues sont illisibles.');
     const { clock, deviceId, entity, entityId, field, value } = line as ChangeLine;
     const check = CHECKS.get(entity)?.get(field);
-    if (!check) throw syncError('l’autre téléphone a une version différente de l’appli. Mets les deux à jour.');
+    if (!check) throw syncError('un autre appareil a une version différente de l’appli. Mets-les tous à jour.');
     if (!isValidValue(check, value)) throw syncError(`valeur incorrecte reçue pour « ${field} ».`);
     return { clock, deviceId, entity, entityId, field, value };
   });
@@ -90,8 +90,8 @@ export async function addLines(db: SqlDb, lines: readonly ChangeLine[]): Promise
      WHERE ${KEY.map((column) => `change.${column} = ${received(column)}`).join(' AND ')} AND change.value <> ${received('value')} LIMIT 1`,
     [json],
   );
-  // Deux valeurs pour une même écriture : l’ordre d’arrivée déciderait, et les téléphones divergeraient.
-  if (conflict) throw syncError('deux téléphones ont le même identifiant.');
+  // Deux valeurs pour une même écriture : l’ordre d’arrivée déciderait, et les appareils divergeraient.
+  if (conflict) throw syncError('deux appareils ont le même identifiant.');
   return (await count()) - before;
 }
 

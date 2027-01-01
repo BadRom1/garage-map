@@ -8,7 +8,7 @@ import { openInventory } from '../storage/sqliteInventory';
 import { CHUNK, createLink } from './link';
 import { nodeCrypto, nodeTransport } from './node';
 import type { ByteChannel, Transport } from './ports';
-import { createSynchronizer, type Associate } from './synchronizer';
+import { createSynchronizer } from './synchronizer';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((clean) => clean()));
@@ -37,10 +37,11 @@ const photoOf = (phone: Phone, id: string) => phone.getSnapshot().furniture.find
 const missing = async (...phones: Phone[]) => Promise.all(phones.map(async (phone) => (await phone.getMissingPhotos()).length));
 
 /** `host` affiche le code, `guest` le scanne. */
-async function synchronize(host: Replica, guest: Replica, transport: Transport = nodeTransport, associate: Associate = async () => {}) {
-  const run = await createSynchronizer(host, nodeTransport, nodeCrypto, associate).show(() => {});
+async function synchronize(host: Replica, guest: Replica, transport: Transport = nodeTransport, join = async () => {}) {
+  const membership = { getKey: () => null, join };
+  const run = await createSynchronizer(host, nodeTransport, nodeCrypto, membership).show(() => {});
   cleanups.push(run.stop);
-  return Promise.all([run.report, createSynchronizer(guest, transport, nodeCrypto, associate).scan(run.code).report]);
+  return Promise.all([run.report, createSynchronizer(guest, transport, nodeCrypto, membership).scan(run.code).report]);
 }
 
 /** Coupe après `budget` octets, dans un sens ou dans l’autre. */
@@ -88,16 +89,16 @@ describe('photos', () => {
     expect([readA, readB].map(({ mock }) => mock.calls.length)).toEqual([0, 0]);
   });
 
-  it('coupées n’importe où, l’inventaire et l’association restent, et la synchro suivante reprend', async () => {
+  it('coupées n’importe où, l’inventaire et le groupe restent, et la synchro suivante reprend', async () => {
     let cuts = 0;
     for (const budget of [10_000, 20_000, CHUNK, 3 * CHUNK, 4 * CHUNK, 6 * CHUNK, 8 * CHUNK]) {
       const [a, b] = [await openPhone('a'), await openPhone('b')];
       const id = await addFurniture(a, 'A', 3);
       await addFurniture(b, 'B', 5);
       await addFurniture(a, 'C', 7);
-      const associate = vi.fn(async () => {});
-      await synchronize(a, b, cutAfter(budget), associate);
-      expect(associate).toHaveBeenCalledTimes(2);
+      const join = vi.fn(async () => {});
+      await synchronize(a, b, cutAfter(budget), join);
+      expect(join).toHaveBeenCalledTimes(2);
       expect(await a.getVersion()).toEqual(await b.getVersion());
       const left = await missing(a, b);
       if (left[0] + left[1]) cuts++;

@@ -37,7 +37,7 @@ export function FurnitureFormScreen({ furnitureId }: { furnitureId: string | nul
   const { go } = useGo();
   const newLanding = useLanding();
   const found = furnitureId ? findFurniture(snapshot, furnitureId) : null;
-  // Supprimé par l’autre téléphone, il reste à l’écran : enregistrer dira qu’il n’existe plus, au lieu d’en créer un.
+  // Supprimé sur un autre appareil, il reste à l’écran : enregistrer dira qu’il n’existe plus, au lieu d’en créer un.
   const existing = useFrozen(found, !found);
 
   const [blank] = useState<FurnitureInput>(() => ({ letter: nextLetter(snapshot), name: '', zone: snapshot.furniture.at(-1)?.zone ?? FIRST_ZONES[0], kind: 'shelves', slots: 6 }));

@@ -22,7 +22,7 @@ export type PhotoRef = Pick<Photo, 'id' | 'size'>;
 /** Port de la synchro, implémenté par `src/storage`. Les refus sont des `InventoryError`. */
 export interface Replica {
   getVersion(): Promise<VersionVector>;
-  /** Les lignes qu’un autre téléphone n’a pas. À fusionner d’un seul tenant : après une partie seulement, son vecteur mentirait sur le reste. */
+  /** Les lignes qu’un autre appareil n’a pas. À fusionner d’un seul tenant : après une partie seulement, son vecteur mentirait sur le reste. */
   getChangesSince(known: VersionVector): Promise<ChangeLine[]>;
   /**
    * Pour chaque champ, la ligne au plus grand (clock, deviceId) gagne ; ce que la fusion rend incohérent est réparé par de nouvelles lignes.
@@ -38,22 +38,20 @@ export interface Replica {
   addPhoto(photo: PhotoRef, bytes: Uint8Array): Promise<boolean>;
 }
 
-/** `host` attend l’autre téléphone, `guest` se connecte à lui. */
+/** Les deux bouts d’une connexion : `guest` l’a ouverte, `host` l’a acceptée. */
 export type Side = 'host' | 'guest';
 
-/** L’autre téléphone, associé une seule fois par QR code. Qui a la clé peut lire et modifier l’inventaire. */
-export type Association = {
+/** Les appareils qui se synchronisent entre eux. Qui a la clé en fait partie : il peut lire et modifier l’inventaire. */
+export type Group = {
   /** AES-256 : 64 chiffres hexadécimaux. */
   key: string;
-  /** Notre rôle dans toutes les synchros automatiques : celui qui avait affiché le code attend. */
-  side: Side;
-  /** Dernière synchro réussie, en millisecondes. */
+  /** Dernière fois où un autre membre avait le même inventaire que nous, en millisecondes. */
   syncedAt: number;
 };
 
 /** Propre à cette installation : ni journalisée, ni sauvegardée, et oubliée si la base est une copie. */
-export interface AssociationStore {
-  getAssociation(): Promise<Association | null>;
-  /** null : oublier l’autre téléphone. */
-  setAssociation(association: Association | null): Promise<void>;
+export interface GroupStore {
+  getGroup(): Promise<Group | null>;
+  /** null : quitter le groupe. */
+  setGroup(group: Group | null): Promise<void>;
 }

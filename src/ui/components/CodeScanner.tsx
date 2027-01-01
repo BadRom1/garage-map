@@ -27,7 +27,7 @@ export function CodeScanner({ onCode }: { onCode: (code: string) => void }) {
         <Txt size={18} weight="bold" accessibilityRole="header">
           L’appareil photo est bloqué
         </Txt>
-        <Txt>Ici, il sert seulement à lire le code de l’autre téléphone. Aucune photo n’est prise.</Txt>
+        <Txt>Ici, il sert seulement à lire le code de l’autre appareil. Aucune photo n’est prise.</Txt>
         {permission.canAskAgain ? (
           <Button label="Autoriser l’appareil photo" big onPress={() => void request()} />
         ) : (
@@ -36,14 +36,14 @@ export function CodeScanner({ onCode }: { onCode: (code: string) => void }) {
             <Button label="Ouvrir les réglages de l’appli" big onPress={() => void Linking.openSettings()} />
           </>
         )}
-        <Txt>Tu peux aussi inverser les rôles : affiche le code ici et scanne-le avec l’autre téléphone.</Txt>
+        <Txt>Tu peux aussi inverser les rôles : affiche le code ici et scanne-le avec l’autre appareil.</Txt>
       </Card>
     );
   }
   if (mountError) return <Txt color={colors.danger}>L’appareil photo ne s’ouvre pas : {mountError}</Txt>;
   return (
     <>
-      <Txt accessibilityLiveRegion="polite">Vise le QR code affiché sur l’autre téléphone.</Txt>
+      <Txt accessibilityLiveRegion="polite">Vise le QR code affiché sur l’autre appareil.</Txt>
       <View style={styles.frame} accessible accessibilityLabel="Image de l’appareil photo">
         <CameraView
           style={styles.camera}

@@ -21,7 +21,7 @@ async function fetchPhotos(link: Link, replica: Replica): Promise<void> {
     const bytes = await link.receiveBytes(PHOTO_MS, want.size);
     if (!bytes.length) continue;
     await replica.addPhoto(want, bytes).catch(() => {
-      throw failure('Une photo reçue n’a pas pu être enregistrée. Vérifie qu’il reste de la place sur ce téléphone.');
+      throw failure('Une photo reçue n’a pas pu être enregistrée. Vérifie qu’il reste de la place sur cet appareil.');
     });
   }
   await link.send({ want: null } satisfies Request);

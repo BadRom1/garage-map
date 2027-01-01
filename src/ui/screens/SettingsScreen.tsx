@@ -25,8 +25,8 @@ export function SettingsScreen() {
           <Txt size={18} weight="bold" accessibilityRole="header">
             Synchro
           </Txt>
-          <Txt>Une fois associés, les deux téléphones se mettent d’accord tout seuls quand l’appli est ouverte sur chacun, sur le même Wi-Fi. Rien ne passe par Internet.</Txt>
-          <Button label="Synchro avec l’autre téléphone" big onPress={() => go(() => router.push('/synchro'))} />
+          <Txt>Une fois associés, tes appareils se mettent d’accord tout seuls quand l’appli est ouverte, sur le même Wi-Fi. Rien ne passe par Internet.</Txt>
+          <Button label="Synchro entre appareils" big onPress={() => go(() => router.push('/synchro'))} />
         </Card>
         <Card style={styles.card}>
           <Txt size={18} weight="bold" accessibilityRole="header">
@@ -39,7 +39,7 @@ export function SettingsScreen() {
           <Txt size={18} weight="bold" accessibilityRole="header">
             Restauration
           </Txt>
-          <Txt>Remplace tout l’inventaire de ce téléphone par le contenu d’un fichier de sauvegarde. L’autre téléphone suivra à la prochaine synchro.</Txt>
+          <Txt>Remplace tout l’inventaire de ce téléphone par le contenu d’un fichier de sauvegarde. Tes autres appareils suivront à la prochaine synchro.</Txt>
           <Button label="Restaurer une sauvegarde" variant="outline" big onPress={() => void run('backup', () => restoreBackup(inventory))} />
         </Card>
       </ScrollView>
