@@ -17,6 +17,10 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 
 `domain` n'importe ni React ni Expo. `storage` ne connaît que l'interface `SqlDb` : expo-sqlite dans l'appli, `node:sqlite` dans les tests. De même, le protocole de `sync` ne connaît que `ports.ts` : le module Kotlin et expo-crypto dans l'appli, `node:net` et `node:crypto` dans les tests. `src/sources.test.ts` vérifie ces dépendances.
 
+## Dépendances
+
+Dependabot propose une fois par mois au plus une PR pour npm et une pour les actions GitHub, plus les correctifs de sécurité. Il laisse de côté ce que le SDK Expo fixe : `npx expo install --fix` le met à jour d'un bloc. Ses PR n'ont pas accès à la clé de signature : leur APK est signé en debug, sans comparaison avec la première version, et n'est pas publié.
+
 ## Tests d'écran
 
 `scripts/test-screens.sh appli.apk [ancienne.apk]` joue les parcours Maestro de `.maestro/` sur un émulateur ; la CI le fait à chaque changement, et rien n'est publié s'ils échouent. L'APK publiée, arm64 seule, ne démarre pas sur l'émulateur x86_64 de GitHub : ils tournent donc sur une APK x86_64 du même code. La mise à jour est vérifiée en deux fois : les données, en passant de la 1.0.18 recompilée en x86_64 à la version courante ; la signature et le numéro de version, sur les vraies APK (`scripts/check-update.sh`).
@@ -135,7 +139,11 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 - **Wi-Fi qui isole les appareils** (réseau invité, certains hôtels) : la connexion échoue, avec un message. Repli : un partage de connexion, où celui qui partage scanne et l'autre affiche le code, car un téléphone ne trouve pas son adresse sur son propre partage.
 - **Appareil malveillant avec beaucoup d'adresses** sur le Wi-Fi : il peut encore gêner la connexion, sans rien lire ni écrire.
 - **Qui voit le QR code a la clé** : il pourrait se synchroniser à la place de l'autre appareil, pendant 3 minutes et une seule fois. Il entrerait alors dans le groupe.
-- **`targetSdkVersion` 37** : il faudra alors demander l'autorisation `ACCESS_LOCAL_NETWORK` pour parler au réseau local. Avec 36, Android l'accorde d'office.
+- **`targetSdkVersion` 37** : avec 36, même sur Android 17, Android accorde d'office `ACCESS_LOCAL_NETWORK` à toute appli qui a `INTERNET`, et [sa documentation](https://developer.android.com/privacy-and-security/local-network-permission) demande de ne pas la déclarer ni la demander avant 37. À partir de 37, sur Android 17 et plus, elle est refusée tant que l'utilisateur ne l'a pas donnée, même après une simple mise à jour. `modules/local-socket/localNetwork.test.ts` échoue si la cible passe à 37 sans elle. Il faudra alors :
+    - **La déclarer** dans le manifeste de `modules/local-socket`.
+    - **La demander** par `PermissionsAndroid`, seulement si `Platform.Version` est au moins 37, avant d'ouvrir la synchro automatique (`AutoSyncHost`, si l'appareil a un groupe) et avant d'afficher ou de scanner un code. Elle est dans le groupe « Appareils à proximité » : Android ne redemande rien si une autre autorisation du groupe est déjà donnée, et l'appli n'en a aucune.
+    - **Dire son refus** par un message qui mène aux réglages d'Android, et la relire à chaque retour dans l'appli, car elle peut être retirée. Sans cela, le refus ressemble à une panne de Wi-Fi : une connexion sortante finit en général par expirer, une connexion entrante n'arrive jamais alors que l'écoute semble ouverte, et `NsdManager` refuse la recherche (`FAILURE_PERMISSION_DENIED`) ; l'annonce exige elle aussi l'autorisation.
+    - **Ne pas compter sur le sélecteur d'Android** (`FLAG_SHOW_PICKER`), qui évite l'autorisation : l'utilisateur y choisit un appareil à la main, alors que chaque membre s'annonce, écoute et trouve les autres tout seul.
 - **Ce qu'un inconnu voit sur le Wi-Fi** : qu'un appareil se sert de Garage Map (`_garagemap._tcp`), à quelle adresse et sur quel port, et quand il se synchronise. Le nom d'hôte de l'annonce est choisi par Android.
 - **Découverte bloquée** : certains Wi-Fi laissent passer les connexions mais pas les annonces. La synchro automatique ne trouve alors rien ; le QR code marche encore.
 - **Partage de connexion** : la synchro automatique suppose que celui qui partage reçoit les annonces des autres sur son propre partage, ce qui dépend du téléphone.

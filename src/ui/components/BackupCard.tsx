@@ -3,6 +3,7 @@ import { needsBackup } from '../../domain/backup';
 import { dateText } from '../labels';
 import { run } from '../state/actions';
 import { shareBackup, snoozeBackup } from '../state/backup';
+import { useNow } from '../state/clock';
 import { useBackupStatus, useInventory, useSnapshot } from '../state/InventoryProvider';
 import { Button } from './Button';
 import { Card } from './Rows';
@@ -13,7 +14,7 @@ export function BackupCard() {
   const inventory = useInventory();
   const snapshot = useSnapshot();
   const status = useBackupStatus();
-  const now = Date.now();
+  const now = useNow();
   if (!needsBackup(snapshot, status, now)) return null;
   return (
     <Card style={styles.card}>

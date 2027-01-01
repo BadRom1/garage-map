@@ -9,6 +9,7 @@ Appli Android hors ligne pour retrouver ses outils, fournitures et consommables 
 npm ci
 npm test
 npm run typecheck
+npm run lint
 ```
 
 **Installer** : télécharger l'APK de la [dernière version](https://github.com/BadRom1/garage-map/releases/latest), et l'installer par-dessus l'ancienne. Tous les appareils d'un groupe doivent avoir la même.
