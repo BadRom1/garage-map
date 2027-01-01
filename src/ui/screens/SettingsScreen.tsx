@@ -1,3 +1,4 @@
+import { nativeApplicationVersion } from 'expo-application';
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +11,7 @@ import { restoreBackup, shareBackup } from '../state/backup';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
 import { photosText } from '../labels';
 import { useGo } from '../state/navigation';
+import { colors } from '../theme';
 
 export function SettingsScreen() {
   const inventory = useInventory();
@@ -42,9 +44,14 @@ export function SettingsScreen() {
           <Txt>Remplace tout l’inventaire de ce téléphone par le contenu d’un fichier de sauvegarde. Tes autres appareils suivront à la prochaine synchro.</Txt>
           <Button label="Restaurer une sauvegarde" variant="outline" big onPress={() => void run('backup', () => restoreBackup(inventory))} />
         </Card>
+        {!!nativeApplicationVersion && (
+          <Txt size={15} color={colors.muted} style={styles.version}>
+            Version {nativeApplicationVersion}
+          </Txt>
+        )}
       </ScrollView>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ content: { gap: 16, padding: 16 }, card: { gap: 12 } });
+const styles = StyleSheet.create({ content: { gap: 16, padding: 16 }, card: { gap: 12 }, version: { textAlign: 'center' } });
