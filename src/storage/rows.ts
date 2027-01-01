@@ -49,7 +49,7 @@ export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
   },
   item: {
     fields: ['name', 'kind', 'stock', 'isOut', 'place'],
-    columns: ['id', 'name', 'category', 'dimensions', 'fractions', 'kind', 'stock', 'is_out', 'furniture_id', 'slot', 'box_id'],
+    columns: ['id', 'name', 'category', 'dimensions', 'fractions', 'kind', 'stock', 'is_out', 'loan', 'furniture_id', 'slot', 'box_id'],
     order: 'seq',
     toRow: ({ id, name, category, dimensions, fractions, kind, stock, isOut, place }) => ({
       id,
@@ -59,7 +59,8 @@ export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
       fractions: JSON.stringify(fractions),
       kind,
       stock,
-      is_out: Number(isOut),
+      is_out: Number(!!isOut),
+      loan: typeof isOut === 'object' ? JSON.stringify(isOut) : null,
       ...placeToRow(place),
     }),
     fromRow: (row) => ({
@@ -70,7 +71,7 @@ export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
       fractions: JSON.parse(row.fractions as string),
       kind: row.kind as Entities['item']['kind'],
       stock: row.stock as Entities['item']['stock'],
-      isOut: row.is_out === 1,
+      isOut: row.loan === null ? row.is_out === 1 : JSON.parse(row.loan as string),
       place: row.box_id === null ? shelfFromRow(row) : { boxId: row.box_id as string },
     }),
   },

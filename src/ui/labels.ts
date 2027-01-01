@@ -1,4 +1,5 @@
-import { findBox, findDuplicates, findFurniture, shelfCode } from '../domain/places';
+import { borrowerOf, outSince } from '../domain/loan';
+import { findBox, findDuplicates, findFurniture, shelfCode, shoppingList } from '../domain/places';
 import type { SyncCounts } from '../domain/synchronizer';
 import type { Box, Furniture, Item, ItemKind, Place, ShelfPlace, Snapshot, Stock } from '../domain/types';
 
@@ -48,11 +49,13 @@ export function newDuplicates(before: Duplicates, now: Duplicates): Duplicates {
   return { furniture: now.furniture.filter(([{ letter }]) => !letters.has(letter)), boxes: now.boxes.filter(([{ number }]) => !numbers.has(number)) };
 }
 
+const pad = (n: number) => String(n).padStart(2, '0');
+const dayText = (date: Date) => `le ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+
 /** « aujourd’hui à 14:05 », ou « le 03/02/2026 à 14:05 ». */
 export function dateText(ms: number, now: number): string {
   const date = new Date(ms);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const day = date.toDateString() === new Date(now).toDateString() ? 'aujourd’hui' : `le ${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  const day = date.toDateString() === new Date(now).toDateString() ? 'aujourd’hui' : dayText(date);
   return `${day} à ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
@@ -66,8 +69,25 @@ export const shelfPhrase = (f: Furniture, code: string) =>
   `${f.kind === 'drawers' ? 'Dans le tiroir' : 'Sur l’étagère'} ${code}`;
 export const slotWord = (f: Pick<Furniture, 'kind'>, n: number) => plural(n, f.kind === 'drawers' ? 'tiroir' : 'étagère');
 
+/** Pour un outil qui n’est pas à sa place : « Prêté à Camille depuis le 03/02/2026 ». */
+export function outText(item: Pick<Item, 'isOut'>): string {
+  const [borrower, since] = [borrowerOf(item), outSince(item)];
+  if (since === null) return 'Sorti, date inconnue';
+  return `${borrower ? `Prêté à ${borrower}` : 'Sorti'} depuis ${dayText(new Date(since))}`;
+}
+
+/** À envoyer telle quelle, par SMS par exemple ; vide s’il n’y a rien à racheter. Les dimensions sont dans les noms. */
+export const shoppingText = ({ out, low }: ReturnType<typeof shoppingList>): string =>
+  [
+    { title: 'À racheter', items: out },
+    { title: 'Bientôt vide', items: low },
+  ]
+    .filter(({ items }) => items.length > 0)
+    .map(({ title, items }) => [`${title} :`, ...items.map(({ name }) => `- ${name}`)].join('\n'))
+    .join('\n\n');
+
 export function itemStatus(item: Item): string {
-  const status = item.kind === 'tool' ? (item.isOut ? 'sorti du rangement' : 'à sa place') : lowerFirst(STOCKS.find((s) => s.value === item.stock)!.label);
+  const status = item.kind === 'tool' ? (item.isOut ? lowerFirst(outText(item)) : 'à sa place') : lowerFirst(STOCKS.find((s) => s.value === item.stock)!.label);
   return `${kindLabel(item.kind)}, ${status}`;
 }
 

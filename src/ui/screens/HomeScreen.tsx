@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useDeferredValue, useMemo } from 'react';
 import { Pressable, ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { outTools } from '../../domain/loan';
 import { boxOf, itemCode, shoppingList } from '../../domain/places';
 import { search, type SearchHit, type SearchResult } from '../../domain/search';
 import type { Item, Snapshot } from '../../domain/types';
@@ -127,6 +128,7 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
   const recents = recentIds.flatMap((id) => snapshot.items.find((item) => item.id === id) ?? []);
   const shopping = useMemo(() => shoppingList(snapshot), [snapshot]);
   const toBuy = shopping.out.length + shopping.low.length;
+  const outCount = useMemo(() => outTools(snapshot).length, [snapshot]);
 
   return (
     <ScrollView style={styles.fill} contentContainerStyle={[styles.content, styles.idle]} keyboardShouldPersistTaps="handled">
@@ -158,17 +160,22 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
           ))}
         </View>
       )}
-      {toBuy > 0 && (
-        <Pressable onPress={() => go(() => router.navigate('/racheter'))} accessibilityRole="button" accessibilityLabel={`${toBuy} à prévoir au prochain passage au magasin`} android_ripple={ripple} style={styles.shopping}>
-          <Txt size={34} weight="condensed" color={colors.yellow}>
-            {toBuy}
-          </Txt>
-          <Txt weight="semibold" color={colors.white} style={styles.fill}>
-            à prévoir au prochain passage au magasin
-          </Txt>
-        </Pressable>
-      )}
+      {toBuy > 0 && <CountCard count={toBuy} text="à prévoir au prochain passage au magasin" onPress={() => go(() => router.navigate('/racheter'))} />}
+      {outCount > 0 && <CountCard count={outCount} text={outCount > 1 ? 'outils sortis ou prêtés' : 'outil sorti ou prêté'} onPress={() => go(() => router.push('/sortis'))} />}
     </ScrollView>
+  );
+}
+
+function CountCard({ count, text, onPress }: { count: number; text: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${count} ${text}`} android_ripple={ripple} style={styles.count}>
+      <Txt size={34} weight="condensed" color={colors.yellow}>
+        {count}
+      </Txt>
+      <Txt weight="semibold" color={colors.white} style={styles.fill}>
+        {text}
+      </Txt>
+    </Pressable>
   );
 }
 
@@ -191,5 +198,5 @@ const styles = StyleSheet.create({
   example: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 24, backgroundColor: colors.tealLight, overflow: 'hidden' },
   sectionHeader: { marginTop: 18 },
   addFromQuery: { marginTop: 18 },
-  shopping: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, backgroundColor: colors.ink, overflow: 'hidden' },
+  count: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, backgroundColor: colors.ink, overflow: 'hidden' },
 });

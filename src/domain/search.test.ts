@@ -73,6 +73,20 @@ describe('search', () => {
     expect(found('outils', { ...garage, items: [{ ...saw, kind: 'supply' }] })).toEqual([]);
   });
 
+  it('retrouve par l’emprunteur, après tout le reste et sans rien y changer', () => {
+    const garage: Snapshot = { ...GARAGE, items: GARAGE.items.map((item) => (item.name === 'Marteau' ? { ...item, isOut: { to: 'Jean-Marc Colle', since: 1 } } : item)) };
+    const { groups, itemCount, boxCount } = search(garage, 'colle');
+    expect(groups.slice(0, -1)).toEqual(search(GARAGE, 'colle').groups);
+    expect(groups.at(-1)).toMatchObject({ title: 'Prêtés', hits: [{ item: { name: 'Marteau' }, code: 'F4' }] });
+    expect([itemCount, boxCount]).toEqual([search(GARAGE, 'colle').itemCount + 1, 0]);
+    for (const query of ['jean marc', 'Marc', 'jean-marc colle']) expect(found(query, garage), query).toEqual(['Marteau']);
+    // Déjà trouvé par son nom : une seule fois.
+    expect(found('marteau', garage)).toEqual(['Marteau']);
+    expect(found('marteaux', garage)).toEqual(['Marteau']);
+    expect(found('12', garage)).toEqual(found('12'));
+    for (const query of ['jean 12', 'jean paul']) expect(found(query, garage), query).toEqual([]);
+  });
+
   it('donne le code et la boîte de chaque objet', () => {
     const [hit] = search(GARAGE, 'molly').groups[0].hits;
     expect(hit).toMatchObject({ type: 'item', code: 'B1', box: { number: 4 } });

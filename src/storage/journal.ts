@@ -1,4 +1,5 @@
 import { InventoryError } from '../domain/inventory';
+import { readLoan } from '../domain/loan';
 import { cleanText } from '../domain/names';
 import { readPhoto } from '../domain/photo';
 import { isValidLetter, MAX_SLOTS } from '../domain/places';
@@ -21,6 +22,8 @@ const isSlot = isInteger(1, MAX_SLOTS);
 const isShelf: Check = (value) => isRecord(value) && Object.keys(value).length === 2 && isId(value.furnitureId) && isSlot(value.slot);
 const isBoxPlace: Check = (value) => isRecord(value) && Object.keys(value).length === 1 && isId(value.boxId);
 const isPhoto: Check = (value) => value === null || JSON.stringify(readPhoto(value)) === JSON.stringify(value);
+/** Les versions d’avant les prêts n’écrivaient que vrai ou faux, et leurs lignes restent dans le journal. */
+const isOut: Check = (value) => typeof value === 'boolean' || (isRecord(value) && JSON.stringify(readLoan(value)) === JSON.stringify(value));
 const isDeletedAt: Check = (value) => value === null || isInteger(0)(value);
 
 /** Jamais plus strict que ce qui s’enregistre en local : une ligne refusée bloquerait la synchro. */
@@ -32,7 +35,7 @@ const CHECKS = new Map<unknown, Map<unknown, Check>>(
       name: isName,
       kind: isOneOf('tool', 'supply', 'consumable'),
       stock: isOneOf('ok', 'low', 'out'),
-      isOut: (value) => typeof value === 'boolean',
+      isOut,
       place: (value) => isShelf(value) || isBoxPlace(value),
       deletedAt: isDeletedAt,
     },

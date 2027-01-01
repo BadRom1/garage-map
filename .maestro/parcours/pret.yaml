@@ -1,0 +1,26 @@
+appId: app.garagemap
+name: Prêter un outil, le retrouver depuis l’accueil et le ranger
+---
+- runFlow: ../commun/creer.yaml
+- assertNotVisible: .*sorti ou prêté
+# L’emplacement est encore celui du dernier objet ajouté, et « Marteau » est reconnu comme un outil.
+- tapOn: Ajouter
+- tapOn: mèche béton 12x160
+- inputText: Marteau
+- tapOn: Ranger en A3
+- assertVisible: Marteau, rangé en A3
+- hideKeyboard
+- tapOn: Marteau, rangé en A3
+- tapOn: "Marteau : Prêté"
+- tapOn: Mon voisin
+- inputText: Camille
+# Valide le nom et ferme le clavier.
+- pressKey: Enter
+- assertVisible: Outil, prêté à Camille depuis le .*
+- tapOn: Chercher
+- tapOn: 1 outil sorti ou prêté
+- assertVisible: Marteau, prêté à Camille depuis le .*, se range en A3
+- tapOn: "Rangé : Marteau"
+- assertVisible: Tous tes outils sont à leur place.
+- tapOn: Retour
+- assertNotVisible: 1 outil sorti ou prêté

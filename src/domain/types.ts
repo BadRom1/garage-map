@@ -36,6 +36,14 @@ export type Dimension = { value: number; unit: Unit };
 /** Clé d'une catégorie de `src/domain/categories.ts`. */
 export type CategoryKey = string;
 
+/** Un seul tenant, pour qu’une fusion ne donne jamais le nom de l’un avec la date de l’autre. */
+export type Loan = {
+  /** À qui ; une chaîne vide si l’outil est sorti sans être prêté. */
+  to: string;
+  /** En millisecondes. */
+  since: number;
+};
+
 export type Item = {
   id: string;
   name: string;
@@ -46,8 +54,8 @@ export type Item = {
   kind: ItemKind;
   /** Toujours 'ok' pour un outil. */
   stock: Stock;
-  /** Outils seulement : sorti de son rangement. */
-  isOut: boolean;
+  /** Outils seulement : sorti de son rangement, peut-être prêté. `true` vient d’une version d’avant les prêts : date inconnue. */
+  isOut: boolean | Loan;
   place: Place;
 };
 

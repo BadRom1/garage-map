@@ -232,13 +232,14 @@ describe('base créée avant les photos', () => {
   it('s’ouvre, garde tout, accepte une photo et fusionne', async () => {
     const db = openNodeDb();
     await db.exec(readFileSync(join(import.meta.dirname, 'fixtures/v1.sql'), 'utf8'));
-    const tables = () => Promise.all(['change', 'box', 'item', 'meta', 'furniture'].map((table) => db.all<Record<string, unknown>>(`SELECT * FROM ${table}`)));
+    const tables = () => Promise.all(['change', 'box', 'meta', 'item', 'furniture'].map((table) => db.all<Record<string, unknown>>(`SELECT * FROM ${table}`)));
     const before = await tables();
-    expect(before.map(({ length }) => length)).toEqual([41, 1, 3, 2, 3]);
+    expect(before.map(({ length }) => length)).toEqual([41, 1, 2, 3, 3]);
 
     const old = await openPhone('a', db, createMemoryPhotos(), 1_800_000_000_000);
     const after = await tables();
-    expect(after.slice(0, 4)).toEqual(before.slice(0, 4));
+    expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
+    expect(after[3]).toEqual(before[3].map((row) => ({ ...row, loan: null })));
     expect(after[4]).toEqual(before[4].map((row) => ({ ...row, photo: null })));
     expect(old.getSnapshot().furniture.map(({ letter, slots, photo }) => [letter, slots, photo])).toEqual([['A', 4, null], ['D', 8, null]]);
 

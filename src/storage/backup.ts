@@ -1,13 +1,14 @@
 import { InventoryError } from '../domain/inventory';
 import { completeItem } from '../domain/item';
+import { readLoan } from '../domain/loan';
 import { cleanName, cleanText } from '../domain/names';
 import { readPhoto } from '../domain/photo';
 import { checkEntity } from '../domain/rules';
 import type { Box, Furniture, Item, Photo, Place, ShelfPlace, Snapshot } from '../domain/types';
 
 const APP = 'garage-map';
-/** 2 : les photos. */
-const VERSION = 2;
+/** 2 : les photos. 3 : les prêts. */
+const VERSION = 3;
 
 export type Backup = {
   snapshot: Snapshot;
@@ -41,7 +42,6 @@ function reader(value: unknown, label: string) {
     raw: (key: string) => fields[key],
     text: (key: string) => read<string>(key, (v) => typeof v === 'string'),
     id: (key: string) => read<string>(key, (v) => typeof v === 'string' && v !== ''),
-    flag: (key: string) => read<boolean>(key, (v) => typeof v === 'boolean'),
     number: (key: string) => read<number>(key, Number.isFinite),
     count: (key: string, min = 1) => read<number>(key, (v) => Number.isSafeInteger(v) && (v as number) >= min),
     list: (key: string) => read<unknown[]>(key, Array.isArray),
@@ -90,6 +90,13 @@ function readBox(value: unknown, index: number): Box {
   return { id: fields.id('id'), number: fields.count('number'), name: cleanName(fields.text('name')), place: readShelf(fields.raw('place'), label) };
 }
 
+/** Seulement vrai ou faux jusqu’à la version 2. */
+function readOut(value: unknown, label: string): Item['isOut'] {
+  const isOut = typeof value === 'boolean' ? value : readLoan(value);
+  if (isOut === null) throw invalid(`${label}, prêt incorrect.`);
+  return isOut;
+}
+
 function readItem(value: unknown, index: number): Item {
   const label = `objet n° ${index + 1}`;
   const fields = reader(value, label);
@@ -98,7 +105,7 @@ function readItem(value: unknown, index: number): Item {
     name: cleanName(fields.text('name')),
     kind: fields.oneOf('kind', ['tool', 'supply', 'consumable']),
     stock: fields.oneOf('stock', ['ok', 'low', 'out']),
-    isOut: fields.flag('isOut'),
+    isOut: readOut(fields.raw('isOut'), label),
     place: readPlace(fields.raw('place'), label),
   });
 }

@@ -1,4 +1,5 @@
 import { categoryOf } from './categories';
+import { borrowerOf } from './loan';
 import { formatDimension, isNear, parseText, tokenize, type ParsedText, type Quantity } from './parse';
 import { boxOf, isSamePlace, itemCode, itemsInBox, shelfCode, shelfContents, shelfOf } from './places';
 import type { Box, Dimension, Furniture, Item, ItemKind, ShelfPlace, Snapshot } from './types';
@@ -80,6 +81,14 @@ function matchesItem(item: Item, query: ParsedText): boolean {
   );
 }
 
+/** Un nom de personne ne contient pas de dimension : « 12 » ne cherche que des objets. */
+function matchesBorrower(item: Item, { numbers, fractions, words }: ParsedText): boolean {
+  const borrower = borrowerOf(item);
+  if (!borrower || numbers.length || fractions.length) return false;
+  const tokens = tokenize(borrower);
+  return words.every((word) => hasWord(word, tokens));
+}
+
 function matchesBox(box: Box, query: ParsedText): boolean {
   const own = parseText(box.name);
   const tokens = tokenize(`boite ${box.name}`);
@@ -146,5 +155,9 @@ export function search(snapshot: Snapshot, query: string): SearchResult {
 
   const boxes = snapshot.boxes.filter((box) => matchesBox(box, parsed));
   if (boxes.length) groups.push({ title: 'Boîtes', hits: boxes.map(toBoxHit) });
-  return { groups, itemCount: items.length, boxCount: boxes.length };
+  // En dernier, pour ne rien changer au reste des résultats.
+  const found = new Set(items);
+  const lent = snapshot.items.filter((item) => !found.has(item) && matchesBorrower(item, parsed));
+  if (lent.length) groups.push({ title: 'Prêtés', hits: lent.map(toItemHit) });
+  return { groups, itemCount: items.length + lent.length, boxCount: boxes.length };
 }

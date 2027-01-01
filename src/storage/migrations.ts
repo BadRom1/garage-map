@@ -60,6 +60,8 @@ const MIGRATIONS = [
   `,
   // La photo en JSON ; l’image est un fichier. Les meubles d’avant n’ont ni photo ni ligne au journal : `defaults` y supplée.
   'ALTER TABLE furniture ADD COLUMN photo TEXT',
+  // Le prêt en JSON, à côté de is_out. Un outil déjà sorti n’en a pas : on ne sait pas depuis quand.
+  'ALTER TABLE item ADD COLUMN loan TEXT',
 ];
 
 export async function migrate(db: SqlDb): Promise<void> {

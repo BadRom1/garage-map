@@ -61,7 +61,7 @@ describe('ouverture', () => {
       expect(after.getSnapshot()).toEqual(snapshot);
       expect(snapshot.items).toHaveLength(1);
       expect(await second.all('SELECT * FROM meta')).toEqual(device);
-      expect(await second.all('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
+      expect(await second.all('PRAGMA user_version')).toEqual([{ user_version: 3 }]);
       second.close();
     } finally {
       rmSync(folder, { recursive: true });
@@ -92,6 +92,7 @@ describe('écritures et annulations', () => {
       renameItem: () => inventory.renameItem(loose, 'Vis 4 × 40'),
       setStock: () => inventory.setStock(loose, 'out'),
       setOut: () => inventory.setOut(tool, true),
+      lend: () => inventory.setOut(tool, true, 'Camille'),
       setKind: () => inventory.setKind(loose, 'tool'),
       renameAndSetKind: () => inventory.renameItem(loose, 'Marteau', 'tool'),
       moveItem: () => inventory.moveItem(loose, { boxId }),
@@ -204,7 +205,7 @@ describe('type d’objet', () => {
     const undo = await inventory.setKind(loose, 'consumable');
     expect(item(loose)).toMatchObject({ kind: 'consumable', stock: 'ok', isOut: false });
     await undo();
-    expect(item(loose)).toMatchObject({ kind: 'tool', isOut: true });
+    expect(item(loose)).toMatchObject({ kind: 'tool', isOut: { to: '', since: 1_000 } });
   });
 
   it('un outil n’a jamais d’état de stock, ni un autre objet « sorti »', async () => {
@@ -542,7 +543,7 @@ describe('sauvegarde', () => {
     ['pas du JSON', '{'],
     ['null', 'null'],
     ['autre appli', backup({ app: 'autre' })],
-    ['version future', backup({ version: 3 })],
+    ['version future', backup({ version: 4 })],
     ['liste absente', backup({ items: undefined })],
     ['lettre interdite', backup({ furniture: [...GARAGE.furniture, { ...furniture, id: 'x', letter: 'M' }] })],
     ['identifiant en double', backup({ items: [...GARAGE.items, first] })],

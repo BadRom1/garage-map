@@ -23,7 +23,7 @@ import { landing, useGo } from '../state/navigation';
 import { rememberItem, session } from '../state/session';
 import { colors } from '../theme';
 
-type Form = { kind: 'item'; id: string } | { kind: 'box'; id: string } | { kind: 'new-box'; name: string };
+type Form = { kind: 'rename' | 'lend'; id: string } | { kind: 'box'; id: string } | { kind: 'new-box'; name: string };
 const NEW_BOX = 'new-box';
 type Edges = { first: boolean; last: boolean };
 type Row = { key: string } & Edges & ({ type: 'box'; box: Box; count: number } | { type: 'box-empty' } | { type: 'item'; item: Item });
@@ -183,22 +183,25 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, token
           open={open}
           first={row.first}
           last={row.last}
-          renaming={form?.kind === 'item' && form.id === item.id}
+          form={(form?.kind === 'rename' || form?.kind === 'lend') && form.id === item.id ? form.kind : null}
           onToggle={() => {
             setOpenItemId(open ? null : item.id);
             setForm(null);
             if (!open) rememberItem(item.id);
           }}
           onStock={(stock) => change(`stock:${item.id}`, `${item.name} : ${STOCKS.find((s) => s.value === stock)!.label.toLowerCase()}`, () => inventory.setStock(item.id, stock))}
-          onOut={(isOut) => change(`out:${item.id}`, `${item.name} : ${isOut ? 'sorti' : 'à sa place'}`, () => inventory.setOut(item.id, isOut))}
+          onOut={(isOut, to) =>
+            change(`out:${item.id}`, `${item.name} : ${to ? `prêté à ${to}` : isOut ? 'sorti' : 'à sa place'}`, () => inventory.setOut(item.id, isOut, to), to ? () => setForm(null) : undefined)
+          }
+          onStartLend={() => setForm({ kind: 'lend', id: item.id })}
           onMove={() => {
             go(() => {
               setForm(null);
               router.push({ pathname: '/choisir', params: { objet: item.id } });
             });
           }}
-          onStartRename={() => setForm({ kind: 'item', id: item.id })}
-          onCancelRename={() => setForm(null)}
+          onStartRename={() => setForm({ kind: 'rename', id: item.id })}
+          onCancel={() => setForm(null)}
           onRename={(name, kind) => editItem(item, name, kind)}
           onRemove={() =>
             change(`remove:${item.id}`, `${item.name} : supprimé`, () => inventory.removeItem(item.id), () => setOpenItemId(null), () => setOpenItemId(item.id))
