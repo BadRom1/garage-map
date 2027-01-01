@@ -1,0 +1,10 @@
+appId: app.garagemap
+---
+- repeat:
+    times: 60
+    commands:
+      - launchApp:
+          clearState: true
+      - extendedWaitUntil:
+          visible: Ton garage est vide
+          timeout: 40000

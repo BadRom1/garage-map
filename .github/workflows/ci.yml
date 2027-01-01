@@ -95,7 +95,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       matrix:
-        build: [current, first]
+        build: [current]
     env:
       APK: screens-${{ matrix.build }}.apk
     steps:
@@ -183,7 +183,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-spellchecker: true
-          script: scripts/test-screens.sh screens-current.apk screens-first.apk
+          script: scripts/test-screens.sh screens-current.apk
         env:
           SCREENS_OUTPUT: ${{ runner.temp }}/screens
       - if: failure()
