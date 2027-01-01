@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GARAGE } from '../domain/fixtures';
-import { countsText, dateText, duplicatesText, newDuplicates, photosText } from './labels';
+import { backupText, countsText, dateText, duplicatesText, newDuplicates, photosText } from './labels';
 
 describe('bilan de la synchro', () => {
   it.each([
@@ -38,4 +38,10 @@ it('date de la dernière synchro', () => {
   const at = new Date(2026, 1, 3, 9, 5).getTime();
   expect(dateText(at, new Date(2026, 1, 3, 23, 59).getTime())).toBe('aujourd’hui à 09:05');
   expect(dateText(at, new Date(2026, 1, 4, 0, 1).getTime())).toBe('le 03/02/2026 à 09:05');
+});
+
+it('date de la dernière sauvegarde', () => {
+  const at = new Date(2026, 1, 3, 9, 5).getTime();
+  expect(backupText(null, at)).toBe('Dernière sauvegarde confirmée sur cet appareil : jamais.');
+  expect(backupText(at, at)).toBe('Dernière sauvegarde confirmée sur cet appareil : aujourd’hui à 09:05.');
 });

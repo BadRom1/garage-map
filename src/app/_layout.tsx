@@ -9,7 +9,7 @@ import { useFonts } from 'expo-font';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, View } from 'react-native';
-import { openExpoDb } from '../storage/expoDb';
+import { openExpoDb, openExpoLocalDb } from '../storage/expoDb';
 import { openExpoPhotos } from '../storage/expoPhotos';
 import { openInventory } from '../storage/sqliteInventory';
 import { androidDiscovery, createAndroidTransport } from '../sync/androidTransport';
@@ -35,7 +35,13 @@ async function readPhoneId(): Promise<string | null> {
 }
 
 async function openServices(): Promise<Services> {
-  const inventory = await openInventory(await openExpoDb(), { newId: randomUUID, now: Date.now, phoneId: await readPhoneId(), photos: openExpoPhotos() });
+  const inventory = await openInventory(await openExpoDb(), {
+    newId: randomUUID,
+    now: Date.now,
+    phoneId: await readPhoneId(),
+    photos: openExpoPhotos(),
+    openLocalDb: openExpoLocalDb,
+  });
   const transport = createAndroidTransport();
   const autoSync = await openAutoSync({
     replica: {

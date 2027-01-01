@@ -19,7 +19,7 @@ async function openPhone(name: string) {
   const photos = createMemoryPhotos();
   const clock = { now: 1_000 };
   let ids = 0;
-  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now++, phoneId: name, photos });
+  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now++, phoneId: name, photos, openLocalDb: async () => openNodeDb() });
   return { ...inventory, clock, files: photos.files };
 }
 type Phone = Awaited<ReturnType<typeof openPhone>>;

@@ -8,8 +8,8 @@ import { Header, Screen } from '../components/Screen';
 import { Txt } from '../components/Txt';
 import { run } from '../state/actions';
 import { restoreBackup, shareBackup } from '../state/backup';
-import { useInventory, useSnapshot } from '../state/InventoryProvider';
-import { photosText } from '../labels';
+import { useBackupStatus, useInventory, useSnapshot } from '../state/InventoryProvider';
+import { backupText, photosText } from '../labels';
 import { useGo } from '../state/navigation';
 import { colors } from '../theme';
 
@@ -19,6 +19,7 @@ export function SettingsScreen() {
   const { go } = useGo();
   const { bottom } = useSafeAreaInsets();
   const photos = photosText(useSnapshot());
+  const { savedAt } = useBackupStatus();
   return (
     <Screen>
       <Header title="Réglages" onBack={() => go(() => router.back())} />
@@ -34,7 +35,11 @@ export function SettingsScreen() {
           <Txt size={18} weight="bold" accessibilityRole="header">
             Sauvegarde
           </Txt>
-          <Txt>Aucune copie n’est gardée sur Internet. Garde une copie ailleurs, par exemple dans ton Drive ou dans un message à toi-même.{photos}</Txt>
+          <Txt>
+            Android peut copier ton inventaire sur ton compte Google, et l’inventaire avec ses photos vers un nouveau téléphone. Il ne met pas les photos sur ton compte Google, et ne copie pas la clé de ton groupe.
+          </Txt>
+          <Txt>Garde aussi un fichier ailleurs, par exemple dans ton Drive ou dans un message à toi-même.{photos}</Txt>
+          <Txt weight="semibold">{backupText(savedAt, Date.now())}</Txt>
           <Button label="Sauvegarder dans un fichier" big onPress={() => void run('backup', () => shareBackup(inventory))} />
         </Card>
         <Card style={styles.card}>

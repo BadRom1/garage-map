@@ -1,4 +1,4 @@
-import { InventoryError, type Created, type FurnitureInput, type Inventory, type Undo } from '../domain/inventory';
+import { InventoryError, type BackupStatus, type Created, type FurnitureInput, type Inventory, type Undo } from '../domain/inventory';
 import { completeItem } from '../domain/item';
 import { cleanName, cleanText } from '../domain/names';
 import { mergeFrames, photoError, readPhoto } from '../domain/photo';
@@ -9,7 +9,8 @@ import type { ItemKind, Place, ShelfPlace, Snapshot } from '../domain/types';
 import { fromBackup, invalid, toBackup } from './backup';
 import { clockMs, nextClock } from './clock';
 import type { SqlDb } from './db';
-import { addLines, checkLines, checkVersion, readChangesSince, readVersion } from './journal';
+import { addLines, checkLines, checkVersion, countLines, readChangesSince, readVersion } from './journal';
+import { openLocalStore, type LocalStore } from './local';
 import { rebuild, repair } from './merge';
 import { migrate } from './migrations';
 import { fromBase64, openPhotoStore, toBase64, type PhotoFiles } from './photos';
@@ -23,6 +24,8 @@ export type InventoryDeps = {
   /** Propre à cette installation sur ce téléphone ; null si elle est illisible. */
   phoneId?: string | null;
   photos: PhotoFiles;
+  /** La base de ce qui ne quitte jamais cet appareil. */
+  openLocalDb(): Promise<SqlDb>;
 };
 
 const NOT_FOUND: Record<EntityKind, string> = {
@@ -70,19 +73,44 @@ const GROUP = 'association';
 /**
  * Une base copiée ou restaurée par Android change d’installation : elle prend un nouvel identifiant d’appareil.
  * Sinon deux téléphones écriraient sous le même, ou celui-ci reprendrait après des lignes qu’il a perdues, sans que la synchro les lui rende.
- * Elle quitte aussi son groupe : cette clé n’a été donnée qu’à l’installation d’origine.
+ * Elle quitte aussi son groupe et oublie ses sauvegardes : tout cela n’appartient qu’à l’installation d’origine.
  */
-async function readDeviceId(db: SqlDb, { newId, phoneId }: InventoryDeps): Promise<string> {
+async function readDeviceId(db: SqlDb, local: LocalStore, { newId, phoneId }: InventoryDeps): Promise<string> {
   const rows = await db.all<{ key: string; value: string }>(`SELECT key, value FROM meta WHERE key IN ('device_id', 'phone_id')`);
   const known = Object.fromEntries(rows.map(({ key, value }) => [key, value]));
   const isCopy = !!phoneId && !!known.phone_id && known.phone_id !== phoneId;
   if (phoneId) await writeMeta(db, 'phone_id', phoneId);
   if (known.device_id && !isCopy) return known.device_id;
-  if (isCopy) await deleteMeta(db, GROUP);
+  if (isCopy) {
+    // Normalement vide, puisque `local` n’est pas copié.
+    await local.clear().catch(() => undefined);
+    await db.run(`UPDATE meta SET value = '' WHERE key = ?`, [GROUP]);
+  }
   const deviceId = newId();
   await writeMeta(db, 'device_id', deviceId);
   return deviceId;
 }
+
+/**
+ * Jusqu’à la version 1.0.18, la clé était dans `meta`, donc dans ce qu’Android copie sur Internet.
+ * Elle n’est effacée d’ici qu’une fois enregistrée dans `local`. L’entrée reste, vide, tant que le fichier et le journal WAL
+ * peuvent encore contenir d’anciennes valeurs : si l’appli est tuée au milieu, l’ouverture suivante recommence.
+ */
+async function moveGroup(db: SqlDb, local: LocalStore): Promise<void> {
+  const [row] = await db.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [GROUP]);
+  if (!row) return;
+  if (row.value && !(await local.get(GROUP))) await local.set(GROUP, row.value);
+  await writeMeta(db, GROUP, '');
+  // Réécrit toute la base, sans les pages libérées, puis vide le journal WAL.
+  await db.exec('VACUUM');
+  const [{ busy }] = await db.all<{ busy: number }>('PRAGMA wal_checkpoint(TRUNCATE)');
+  if (!busy) await deleteMeta(db, GROUP);
+}
+
+const BACKUP = 'backup';
+/** `lines` : la longueur du journal quand l’inventaire était celui d’un fichier. */
+type SavedBackup = { savedAt: number | null; lines: number | null; snoozedAt: number | null };
+const NO_BACKUP: SavedBackup = { savedAt: null, lines: null, snoozedAt: null };
 
 /** Une fusion peut rétablir un meuble supprimé tant qu’un autre appareil n’a pas synchronisé : on garde sa photo aussi longtemps. */
 const KEEP_MS = 90 * 24 * 3600 * 1000;
@@ -110,12 +138,21 @@ type Change<K extends EntityKind> = { save?: Entities[K]; remove?: string };
 /** Une seule instance par base : l’inventaire en mémoire fait foi pour les vérifications. */
 export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inventory & Replica & GroupStore> {
   await migrate(db);
-  const deviceId = await db.transaction(() => readDeviceId(db, deps));
+  const local = openLocalStore(deps.openLocalDb);
+  const deviceId = await db.transaction(() => readDeviceId(db, local, deps));
+  // Un échec (disque plein) ne doit pas fermer l’inventaire : la clé est encore à l’un des deux endroits, et la prochaine ouverture recommence.
+  await moveGroup(db, local).catch(() => undefined);
 
   // Seulement ici : une annulation peut remettre une photo remplacée, et aucune ne survit à la fermeture de l’appli.
   const photos = await openPhotoStore(deps.photos, await readUsefulPhotos(db, deps.now()));
 
   let snapshot = await load(db);
+  let lineCount = await countLines(db);
+  let backup: SavedBackup = { ...NO_BACKUP, ...JSON.parse((await local.get(BACKUP).catch(() => null)) ?? '{}') };
+  /** Le dernier fichier préparé, pas encore confirmé. */
+  let exported: Pick<SavedBackup, 'savedAt' | 'lines'> | null = null;
+  const readStatus = (): BackupStatus => ({ savedAt: backup.savedAt, hasChanged: lineCount !== backup.lines, snoozedAt: backup.snoozedAt });
+  let backupStatus = readStatus();
   /** Augmente à chaque import : les annulations d’avant ne s’appliquent plus. */
   let generation = 0;
   const listeners = new Set<() => void>();
@@ -123,7 +160,15 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
 
   function publish(next: Snapshot): void {
     snapshot = next;
+    backupStatus = readStatus();
     [...listeners].forEach((listener) => listener());
+  }
+
+  async function saveBackup(patch: Partial<SavedBackup>): Promise<void> {
+    const next = { ...backup, ...patch };
+    await local.set(BACKUP, JSON.stringify(next));
+    backup = next;
+    publish(snapshot);
   }
 
   /** Ajoute les lignes reçues, écrit, journalise et recharge dans une même transaction, puis prévient les abonnés si quelque chose a changé. */
@@ -140,6 +185,7 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
       return load(db);
     });
     if (!next) return;
+    lineCount = await countLines(db);
     publish(next);
   }
 
@@ -271,7 +317,9 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
           const bytes = photo && (await photos.read(photo));
           if (bytes) images[photo.id] = toBase64(bytes);
         }
-        return toBackup({ snapshot, lastBoxNumber: await readLastBoxNumber(db), images }, deps.now());
+        const now = deps.now();
+        exported = { savedAt: now, lines: lineCount };
+        return toBackup({ snapshot, lastBoxNumber: await readLastBoxNumber(db), images }, now);
       }),
     async importJson(json) {
       const { snapshot: imported, lastBoxNumber, images } = fromBackup(json);
@@ -295,17 +343,25 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
           return lines;
         });
         generation++;
+        // Ce contenu est déjà dans un fichier. Mais il n’a pas été fait ici : la date ne change pas.
+        await saveBackup({ lines: lineCount }).catch(() => undefined);
       });
     },
+    getBackupStatus: () => backupStatus,
+    confirmBackup: () =>
+      enqueue(async () => {
+        if (exported) await saveBackup(exported);
+      }),
+    snoozeBackup: () => enqueue(() => saveBackup({ snoozedAt: deps.now() })),
 
     getGroup: () =>
       enqueue(async () => {
-        const [row] = await db.all<{ value: string }>('SELECT value FROM meta WHERE key = ?', [GROUP]);
-        if (!row) return null;
-        const { key, syncedAt } = JSON.parse(row.value) as Group;
+        const stored = await local.get(GROUP).catch(() => null);
+        if (!stored) return null;
+        const { key, syncedAt } = JSON.parse(stored) as Group;
         return { key, syncedAt };
       }),
-    setGroup: (group) => enqueue(() => (group ? writeMeta(db, GROUP, JSON.stringify(group)) : deleteMeta(db, GROUP))),
+    setGroup: (group) => enqueue(() => local.set(GROUP, group && JSON.stringify(group))),
 
     getVersion: () => enqueue(() => readVersion(db)),
     getChangesSince: (known) => enqueue(async () => readChangesSince(db, checkVersion(known))),

@@ -17,7 +17,7 @@ let db: ReturnType<typeof openNodeDb>;
 let inventory: Inventory;
 let time: number;
 let ids: number;
-const deps = { newId: () => `id-${++ids}`, now: () => time, photos: createMemoryPhotos() };
+const deps = { newId: () => `id-${++ids}`, now: () => time, photos: createMemoryPhotos(), openLocalDb: async () => openNodeDb() };
 
 const shelves = (letter: string, slots = 6): FurnitureInput => ({ letter, name: 'Étagère', zone: 'Mur du fond', kind: 'shelves', slots });
 const journal = () => db.all<ChangeRow>('SELECT * FROM change ORDER BY clock, entity, entity_id, field');

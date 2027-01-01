@@ -23,6 +23,7 @@
       ]
     },
     "plugins": [
+      "./plugins/withBackupRules",
       "expo-sqlite",
       "expo-router",
       "expo-font",

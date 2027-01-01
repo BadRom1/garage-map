@@ -6,6 +6,16 @@ export type Created = { id: string; undo: Undo };
 
 export type FurnitureInput = Pick<Furniture, 'letter' | 'name' | 'zone' | 'kind' | 'slots'>;
 
+/** Propre à cet appareil : ni journalisé, ni synchronisé, ni dans le fichier, et oublié si la base est une copie. */
+export type BackupStatus = {
+  /** Date du dernier fichier dont l’utilisateur a confirmé l’enregistrement, en millisecondes. */
+  savedAt: number | null;
+  /** L’inventaire n’est plus celui de ce fichier, ni celui de la dernière restauration. */
+  hasChanged: boolean;
+  /** Date du dernier report du rappel. */
+  snoozedAt: number | null;
+};
+
 /** Port implémenté par `src/storage`. Les refus métier sont des `InventoryError`. */
 export interface Inventory {
   getSnapshot(): Snapshot;
@@ -50,6 +60,11 @@ export interface Inventory {
   exportJson(): Promise<string>;
   /** Remplace tout. Ne modifie rien si le fichier est invalide. */
   importJson(json: string): Promise<void>;
+  /** Le même objet tant que rien ne change ; les abonnés sont prévenus. */
+  getBackupStatus(): BackupStatus;
+  /** Le fichier du dernier `exportJson` est bien enregistré. À ne dire que si l’utilisateur l’a confirmé. */
+  confirmBackup(): Promise<void>;
+  snoozeBackup(): Promise<void>;
 }
 
 export type InventoryErrorCode =

@@ -1,6 +1,6 @@
 import { createContext, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { Inventory } from '../../domain/inventory';
+import type { BackupStatus, Inventory } from '../../domain/inventory';
 import type { AutoSync, AutoSyncStatus, Synchronizer } from '../../domain/synchronizer';
 import type { Snapshot } from '../../domain/types';
 import { Button } from '../components/Button';
@@ -73,6 +73,14 @@ export function useSnapshot(): Snapshot {
   return useSyncExternalStore(
     (listener) => inventory.subscribe(listener),
     () => inventory.getSnapshot(),
+  );
+}
+
+export function useBackupStatus(): BackupStatus {
+  const inventory = useInventory();
+  return useSyncExternalStore(
+    (listener) => inventory.subscribe(listener),
+    () => inventory.getBackupStatus(),
   );
 }
 

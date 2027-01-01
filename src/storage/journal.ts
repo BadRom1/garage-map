@@ -71,14 +71,16 @@ export function checkVersion(version: VersionVector): VersionVector {
 const KEY = ['clock', 'device_id', 'entity', 'entity_id', 'field'];
 const COLUMNS = 'clock, device_id AS deviceId, entity, entity_id AS entityId, field, value';
 
+/** Le journal ne fait que s’allonger : même nombre de lignes, même inventaire. */
+export const countLines = async (db: SqlDb): Promise<number> => (await db.all<{ n: number }>('SELECT count(*) AS n FROM change'))[0].n;
+
 /** Ajoute au journal les lignes qu’il n’a pas encore, et renvoie leur nombre. */
 export async function addLines(db: SqlDb, lines: readonly ChangeLine[]): Promise<number> {
   if (!lines.length) return 0;
   const json = JSON.stringify(lines.map(({ clock, deviceId, entity, entityId, field, value }) => ({ clock, device_id: deviceId, entity, entity_id: entityId, field, value })));
   const received = (column: string) => `json_extract(received.value, '$.${column}')`;
-  const count = async () => (await db.all<{ n: number }>('SELECT count(*) AS n FROM change'))[0].n;
 
-  const before = await count();
+  const before = await countLines(db);
   await db.run(
     `INSERT INTO change (${KEY.join(', ')}, value)
      SELECT ${[...KEY, 'value'].map(received).join(', ')} FROM json_each(?) AS received WHERE true
@@ -92,7 +94,7 @@ export async function addLines(db: SqlDb, lines: readonly ChangeLine[]): Promise
   );
   // Deux valeurs pour une même écriture : l’ordre d’arrivée déciderait, et les appareils divergeraient.
   if (conflict) throw syncError('deux appareils ont le même identifiant.');
-  return (await count()) - before;
+  return (await countLines(db)) - before;
 }
 
 export async function readVersion(db: SqlDb): Promise<VersionVector> {

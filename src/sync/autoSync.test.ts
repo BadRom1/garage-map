@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FurnitureInput, Inventory } from '../domain/inventory';
 import type { ChangeLine, GroupStore, Replica } from '../domain/replica';
 import { createMemoryPhotos } from '../storage/memoryPhotos';
+import { migrate } from '../storage/migrations';
 import { openNodeDb } from '../storage/nodeDb';
 import { openInventory } from '../storage/sqliteInventory';
 import { readName, toName, toState } from './announcement';
@@ -99,8 +100,9 @@ async function openPhone(name: string, wifi: Wifi, { transport, discovery, repli
   const db = openNodeDb();
   let ids = 0;
   let now = 1_000;
-  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name, photos: createMemoryPhotos() });
+  await migrate(db);
   if (stored) await db.run(`INSERT INTO meta (key, value) VALUES ('association', ?)`, [stored]);
+  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => now++, phoneId: name, photos: createMemoryPhotos(), openLocalDb: async () => openNodeDb() });
   const clock = createClock();
   const lan = lanOf(name);
   const connect = vi.fn(transport?.(lan).connect ?? lan.connect);

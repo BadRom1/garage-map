@@ -9,17 +9,18 @@ import { createMemoryPhotos } from './memoryPhotos';
 import { openNodeDb } from './nodeDb';
 import { openInventory } from './sqliteInventory';
 
-type Phone = Inventory & Replica & GroupStore & { name: string; clock: { now: number }; db: ReturnType<typeof openNodeDb> };
+type Phone = Inventory & Replica & GroupStore & { name: string; clock: { now: number }; db: ReturnType<typeof openNodeDb>; localDb: ReturnType<typeof openNodeDb> };
 
 const opened: Phone[] = [];
-afterEach(() => opened.splice(0).forEach(({ db }) => db.close()));
+afterEach(() => opened.splice(0).forEach(({ db, localDb }) => [db, localDb].forEach((one) => one.close())));
 
 async function openPhone(name: string, now = 1_000): Promise<Phone> {
   const db = openNodeDb();
+  const localDb = openNodeDb();
   const clock = { now };
   let ids = 0;
-  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now, photos: createMemoryPhotos() });
-  const phone = { ...inventory, name, clock, db };
+  const inventory = await openInventory(db, { newId: () => `${name}${ids++}`, now: () => clock.now, photos: createMemoryPhotos(), openLocalDb: async () => localDb });
+  const phone = { ...inventory, name, clock, db, localDb };
   opened.push(phone);
   return phone;
 }
@@ -350,7 +351,7 @@ describe('lignes reçues invalides', () => {
 
 describe('groupe', () => {
   const group = { key: 'AB'.repeat(32), syncedAt: 1_000 };
-  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId, photos: createMemoryPhotos() });
+  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId, photos: createMemoryPhotos(), openLocalDb: async () => phone.localDb });
 
   it('se retrouve à la réouverture, se remplace et se quitte', async () => {
     const a = await openPhone('a');
@@ -385,7 +386,7 @@ describe('groupe', () => {
 });
 
 describe('base copiée sur un autre téléphone', () => {
-  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId, photos: createMemoryPhotos() });
+  const reopen = (phone: Phone, phoneId: string | null) => openInventory(phone.db, { newId: () => `neuf-${phoneId}`, now: () => 5_000, phoneId, photos: createMemoryPhotos(), openLocalDb: async () => phone.localDb });
   const devices = async (replica: Replica) => Object.keys(await replica.getVersion());
 
   it('prend un nouvel identifiant d’appareil, et garde le journal', async () => {
