@@ -62,6 +62,40 @@ const MIGRATIONS = [
   'ALTER TABLE furniture ADD COLUMN photo TEXT',
   // Le prêt en JSON, à côté de is_out. Un outil déjà sorti n’en a pas : on ne sait pas depuis quand.
   'ALTER TABLE item ADD COLUMN loan TEXT',
+  `
+  CREATE TABLE project (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    done_at INTEGER,
+    deleted_at INTEGER
+  );
+
+  -- parent_id et item_id peuvent désigner une ligne supprimée : l’affichage en tient compte.
+  CREATE TABLE step (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    project_id TEXT NOT NULL REFERENCES project (id),
+    parent_id TEXT,
+    name TEXT NOT NULL,
+    note TEXT NOT NULL,
+    is_done INTEGER NOT NULL,
+    position REAL NOT NULL,
+    deleted_at INTEGER
+  );
+
+  CREATE TABLE need (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    project_id TEXT NOT NULL REFERENCES project (id),
+    name TEXT NOT NULL,
+    item_id TEXT,
+    quantity TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('missing', 'toBuy', 'here')),
+    deleted_at INTEGER
+  );
+  `,
 ];
 
 export async function migrate(db: SqlDb): Promise<void> {

@@ -3,6 +3,7 @@ import { colors } from '../theme';
 
 const PATHS = {
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21',
+  projects: 'M4 6l1.5 1.5L8 5M4 13l1.5 1.5L8 12M11 6h10M11 13h10M11 20h10M5 20h2',
   garage: 'M4 3h16v18H4zM4 9h16M4 15h16',
   plus: 'M12 4v16M4 12h16',
   minus: 'M4 12h16',

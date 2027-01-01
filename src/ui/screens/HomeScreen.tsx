@@ -119,7 +119,7 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
   const recentIds = useRecentIds();
   const recents = recentIds.flatMap((id) => snapshot.items.find((item) => item.id === id) ?? []);
   const shopping = useMemo(() => shoppingList(snapshot), [snapshot]);
-  const toBuy = shopping.out.length + shopping.low.length;
+  const toBuy = shopping.out.length + shopping.low.length + shopping.needs.length;
   const outCount = useMemo(() => outTools(snapshot).length, [snapshot]);
   const outText = outCount > 1 ? 'sortis ou prêtés' : 'sorti ou prêté';
 

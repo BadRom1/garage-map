@@ -1,14 +1,14 @@
 import { InventoryError } from '../domain/inventory';
 import { completeItem } from '../domain/item';
 import { readLoan } from '../domain/loan';
-import { cleanName, cleanText } from '../domain/names';
+import { cleanName, cleanNotes, cleanText } from '../domain/names';
 import { readPhoto } from '../domain/photo';
 import { checkEntity } from '../domain/rules';
-import type { Box, Furniture, Item, Photo, Place, ShelfPlace, Snapshot } from '../domain/types';
+import type { Box, Furniture, Item, Need, Photo, Place, Project, ShelfPlace, Snapshot, Step } from '../domain/types';
 
 const APP = 'garage-map';
-/** 2 : les photos. 3 : les prêts. */
-const VERSION = 3;
+/** 2 : les photos. 3 : les prêts. 4 : les projets. */
+const VERSION = 4;
 
 export type Backup = {
   snapshot: Snapshot;
@@ -20,9 +20,9 @@ export type Backup = {
 
 /** Catégorie, dimensions et fractions n’y sont pas : la lecture les déduit du nom. */
 export function toBackup({ snapshot, lastBoxNumber, images }: Backup, now: number): string {
-  const { furniture, boxes } = snapshot;
+  const { furniture, boxes, projects, steps, needs } = snapshot;
   const items = snapshot.items.map(({ category, dimensions, fractions, ...facts }) => facts);
-  return JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date(now).toISOString(), lastBoxNumber, furniture, boxes, items, images }, null, 2);
+  return JSON.stringify({ app: APP, version: VERSION, exportedAt: new Date(now).toISOString(), lastBoxNumber, furniture, boxes, items, projects, steps, needs, images }, null, 2);
 }
 
 export const invalid = (reason: string) => new InventoryError('backup-invalid', `Sauvegarde illisible : ${reason}`);
@@ -45,6 +45,8 @@ function reader(value: unknown, label: string) {
     number: (key: string) => read<number>(key, Number.isFinite),
     count: (key: string, min = 1) => read<number>(key, (v) => Number.isSafeInteger(v) && (v as number) >= min),
     list: (key: string) => read<unknown[]>(key, Array.isArray),
+    flag: (key: string) => read<boolean>(key, (v) => typeof v === 'boolean'),
+    orNull: <T>(key: string, readKey: (key: string) => T) => (fields[key] === null ? null : readKey(key)),
     oneOf: <T extends string>(key: string, values: readonly T[]) => read<T>(key, (v) => values.includes(v as T)),
   };
 }
@@ -110,6 +112,36 @@ function readItem(value: unknown, index: number): Item {
   });
 }
 
+function readProject(value: unknown, index: number): Project {
+  const fields = reader(value, `projet n° ${index + 1}`);
+  return { id: fields.id('id'), name: cleanName(fields.text('name')), notes: cleanNotes(fields.text('notes')), doneAt: fields.orNull('doneAt', (key) => fields.count(key, 0)) };
+}
+
+function readStep(value: unknown, index: number): Step {
+  const fields = reader(value, `étape n° ${index + 1}`);
+  return {
+    id: fields.id('id'),
+    projectId: fields.id('projectId'),
+    parentId: fields.orNull('parentId', fields.id),
+    name: cleanName(fields.text('name')),
+    note: cleanText(fields.text('note')),
+    isDone: fields.flag('isDone'),
+    position: fields.number('position'),
+  };
+}
+
+function readNeed(value: unknown, index: number): Need {
+  const fields = reader(value, `besoin n° ${index + 1}`);
+  return {
+    id: fields.id('id'),
+    projectId: fields.id('projectId'),
+    name: cleanName(fields.text('name')),
+    itemId: fields.orNull('itemId', fields.id),
+    quantity: cleanText(fields.text('quantity')),
+    state: fields.oneOf('state', ['missing', 'toBuy', 'here']),
+  };
+}
+
 function checkUnique(values: readonly string[], what: string): void {
   const seen = new Set<string>();
   for (const value of values) {
@@ -136,15 +168,24 @@ export function fromBackup(json: string): Backup {
     furniture: file.list('furniture').map(readFurniture),
     boxes: file.list('boxes').map(readBox),
     items: file.list('items').map(readItem),
+    projects: version < 4 ? [] : file.list('projects').map(readProject),
+    steps: version < 4 ? [] : file.list('steps').map(readStep),
+    needs: version < 4 ? [] : file.list('needs').map(readNeed),
   };
   checkUnique(snapshot.furniture.map(({ id }) => id), 'identifiant de meuble');
   checkUnique(snapshot.boxes.map(({ id }) => id), 'identifiant de boîte');
   checkUnique(snapshot.items.map(({ id }) => id), 'identifiant d’objet');
+  checkUnique(snapshot.projects.map(({ id }) => id), 'identifiant de projet');
+  checkUnique(snapshot.steps.map(({ id }) => id), 'identifiant d’étape');
+  checkUnique(snapshot.needs.map(({ id }) => id), 'identifiant de besoin');
 
   try {
     snapshot.furniture.forEach((furniture) => checkEntity(snapshot, 'furniture', furniture));
     snapshot.boxes.forEach((box) => checkEntity(snapshot, 'box', box));
     snapshot.items.forEach((item) => checkEntity(snapshot, 'item', item));
+    snapshot.projects.forEach((project) => checkEntity(snapshot, 'project', project));
+    snapshot.steps.forEach((step) => checkEntity(snapshot, 'step', step));
+    snapshot.needs.forEach((need) => checkEntity(snapshot, 'need', need));
   } catch (error) {
     throw error instanceof InventoryError ? invalid(error.message) : error;
   }

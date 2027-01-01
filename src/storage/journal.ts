@@ -1,6 +1,6 @@
 import { InventoryError } from '../domain/inventory';
 import { readLoan } from '../domain/loan';
-import { cleanText } from '../domain/names';
+import { cleanNotes, cleanText } from '../domain/names';
 import { readPhoto } from '../domain/photo';
 import { isValidLetter, MAX_SLOTS } from '../domain/places';
 import type { ChangeLine, VersionVector } from '../domain/replica';
@@ -15,6 +15,7 @@ type Check = (value: unknown) => boolean;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isId: Check = (value) => typeof value === 'string' && value !== '';
 const isText: Check = (value) => typeof value === 'string' && cleanText(value) === value;
+const isNotes: Check = (value) => typeof value === 'string' && cleanNotes(value) === value;
 const isName: Check = (value) => isText(value) && value !== '';
 const isInteger = (min: number, max = Number.MAX_SAFE_INTEGER): Check => (value) => Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= max;
 const isOneOf = (...values: string[]): Check => (value) => values.includes(value as string);
@@ -24,21 +25,26 @@ const isBoxPlace: Check = (value) => isRecord(value) && Object.keys(value).lengt
 const isPhoto: Check = (value) => value === null || JSON.stringify(readPhoto(value)) === JSON.stringify(value);
 /** Les versions d’avant les prêts n’écrivaient que vrai ou faux, et leurs lignes restent dans le journal. */
 const isOut: Check = (value) => typeof value === 'boolean' || (isRecord(value) && JSON.stringify(readLoan(value)) === JSON.stringify(value));
-const isDeletedAt: Check = (value) => value === null || isInteger(0)(value);
+/** null : ce n’est pas arrivé, ou plus. */
+const isDate: Check = (value) => value === null || isInteger(0)(value);
+const isIdOrNull: Check = (value) => value === null || isId(value);
 
 /** Jamais plus strict que ce qui s’enregistre en local : une ligne refusée bloquerait la synchro. */
 const CHECKS = new Map<unknown, Map<unknown, Check>>(
   Object.entries({
-    furniture: { letter: (value) => isValidLetter(value as string), name: isName, zone: isText, kind: isOneOf('shelves', 'drawers'), slots: isSlot, position: Number.isFinite, photo: isPhoto, deletedAt: isDeletedAt },
-    box: { number: isInteger(1), name: isName, place: isShelf, deletedAt: isDeletedAt },
+    furniture: { letter: (value) => isValidLetter(value as string), name: isName, zone: isText, kind: isOneOf('shelves', 'drawers'), slots: isSlot, position: Number.isFinite, photo: isPhoto, deletedAt: isDate },
+    box: { number: isInteger(1), name: isName, place: isShelf, deletedAt: isDate },
     item: {
       name: isName,
       kind: isOneOf('tool', 'supply', 'consumable'),
       stock: isOneOf('ok', 'low', 'out'),
       isOut,
       place: (value) => isShelf(value) || isBoxPlace(value),
-      deletedAt: isDeletedAt,
+      deletedAt: isDate,
     },
+    project: { name: isName, notes: isNotes, doneAt: isDate, deletedAt: isDate },
+    step: { projectId: isId, parentId: isIdOrNull, name: isName, note: isText, isDone: (value) => typeof value === 'boolean', position: Number.isFinite, deletedAt: isDate },
+    need: { projectId: isId, name: isName, itemId: isIdOrNull, quantity: isText, state: isOneOf('missing', 'toBuy', 'here'), deletedAt: isDate },
   } satisfies Record<EntityKind, Record<string, Check>>).map(([entity, checks]) => [entity, new Map<unknown, Check>(Object.entries(checks))]),
 );
 

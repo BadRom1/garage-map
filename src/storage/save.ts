@@ -4,9 +4,6 @@ import type { Entities, EntityKind } from '../domain/rules';
 import type { SqlDb } from './db';
 import { MAPPINGS, type Row } from './rows';
 
-/** Du contenant au contenu : l’ordre des clés étrangères. */
-export const KINDS = ['furniture', 'box', 'item'] as const satisfies readonly EntityKind[];
-
 /** Une ligne à journaliser ; `commit` lui donne son horloge et son appareil. */
 export type NewLine = Omit<ChangeLine, 'clock' | 'deviceId'>;
 

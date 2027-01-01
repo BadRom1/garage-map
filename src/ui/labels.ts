@@ -1,5 +1,6 @@
 import { borrowerOf, outSince } from '../domain/loan';
-import { findBox, findDuplicates, findFurniture, shelfCode, shoppingList } from '../domain/places';
+import { boxOf, findBox, findDuplicates, findFurniture, shelfCode, shoppingList } from '../domain/places';
+import type { NeedStatus } from '../domain/project';
 import type { SyncCounts } from '../domain/synchronizer';
 import type { Box, Furniture, Item, ItemKind, Place, ShelfPlace, Snapshot, Stock } from '../domain/types';
 
@@ -19,8 +20,15 @@ export const STOCKS: readonly { value: Stock; label: string }[] = [
 export const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-export function countsText({ furniture, box, item }: SyncCounts): string {
-  const parts = [furniture && plural(furniture, 'meuble'), box && plural(box, 'boîte'), item && plural(item, 'objet')].filter(Boolean);
+export function countsText({ furniture, box, item, project, step, need }: SyncCounts): string {
+  const parts = [
+    furniture && plural(furniture, 'meuble'),
+    box && plural(box, 'boîte'),
+    item && plural(item, 'objet'),
+    project && plural(project, 'projet'),
+    step && plural(step, 'étape'),
+    need && plural(need, 'besoin'),
+  ].filter(Boolean);
   const last = parts.pop();
   return parts.length ? `${parts.join(', ')} et ${last}` : last || 'rien';
 }
@@ -77,14 +85,39 @@ export function outText(item: Pick<Item, 'isOut'>): string {
 }
 
 /** À envoyer telle quelle, par SMS par exemple ; vide s’il n’y a rien à racheter. Les dimensions sont dans les noms. */
-export const shoppingText = ({ out, low }: ReturnType<typeof shoppingList>): string =>
+export const shoppingText = ({ out, low, needs }: ReturnType<typeof shoppingList>): string =>
   [
-    { title: 'À racheter', items: out },
-    { title: 'Bientôt vide', items: low },
+    { title: 'À racheter', items: out.map(({ name }) => name) },
+    { title: 'Bientôt vide', items: low.map(({ name }) => name) },
+    { title: 'Pour tes projets', items: needs.map(({ name, quantity }) => (quantity ? `${name} (${quantity})` : name)) },
   ]
     .filter(({ items }) => items.length > 0)
-    .map(({ title, items }) => [`${title} :`, ...items.map(({ name }) => `- ${name}`)].join('\n'))
+    .map(({ title, items }) => [`${title} :`, ...items.map((name) => `- ${name}`)].join('\n'))
     .join('\n\n');
+
+export const progressText = ({ done, total }: { done: number; total: number }) => (total ? `${plural(done, 'étape')} sur ${total}` : 'Aucune étape');
+
+/** null si le projet n’a besoin de rien. */
+export function readyText({ missing, needs, done }: { missing: number; needs: number; done: number }): string | null {
+  if (missing) return `Il manque ${plural(missing, 'chose')}`;
+  if (!needs) return null;
+  return done ? 'Tout est là' : 'Tout est là, tu peux commencer';
+}
+
+const NEED_STATES = { missing: 'Pas dans le garage', toBuy: 'Dans ta liste de courses', here: 'Tu l’as' };
+
+export function needText(snapshot: Snapshot, { need, item }: NeedStatus): string {
+  const box = item && boxOf(snapshot, item);
+  const state = !item ? NEED_STATES[need.state] : item.kind === 'tool' ? (item.isOut ? outText(item) : 'À sa place') : STOCKS.find(({ value }) => value === item.stock)!.label;
+  return [need.quantity && `Il en faut ${need.quantity}`, box && `Boîte ${box.number}`, state].filter(Boolean).join(' · ');
+}
+
+/** Ce qui fait avancer un besoin qui manque, en un appui ; null s’il ne manque pas. */
+export function needAction({ need, item, isMissing }: NeedStatus): { label: string; does: 'putBack' | 'buy' | 'bought' } | null {
+  if (!isMissing) return null;
+  if (item?.kind === 'tool') return { label: 'Rangé', does: 'putBack' };
+  return (item ? item.stock === 'out' : need.state === 'toBuy') ? { label: 'Racheté', does: 'bought' } : { label: 'À racheter', does: 'buy' };
+}
 
 export function itemStatus(item: Item): string {
   const status = item.kind === 'tool' ? (item.isOut ? lowerFirst(outText(item)) : 'à sa place') : lowerFirst(STOCKS.find((s) => s.value === item.stock)!.label);

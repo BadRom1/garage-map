@@ -44,7 +44,7 @@ async function settle(...phones: Phone[]): Promise<number> {
 
 /** L’ordre d’affichage dépend de l’ordre d’arrivée : il peut différer. */
 const byId = <T extends { id: string }>(entities: readonly T[]) => [...entities].sort((a, b) => (a.id < b.id ? -1 : 1));
-const sorted = ({ furniture, boxes, items }: Snapshot) => ({ furniture: byId(furniture), boxes: byId(boxes), items: byId(items) });
+const sorted = ({ furniture, boxes, items, projects, steps, needs }: Snapshot) => ({ furniture: byId(furniture), boxes: byId(boxes), items: byId(items), projects: byId(projects), steps: byId(steps), needs: byId(needs) });
 const contents = (phone: Phone) => sorted(phone.getSnapshot());
 const journal = (phone: Phone) => phone.getChangesSince({});
 const item = (phone: Phone, id: string) => phone.getSnapshot().items.find((candidate) => candidate.id === id);
@@ -483,7 +483,7 @@ describe('répliques, opérations au hasard', () => {
     const backups: string[] = [];
 
     async function act(phone: Phone): Promise<unknown> {
-      const { furniture, boxes, items } = phone.getSnapshot();
+      const { furniture, boxes, items, projects, steps, needs } = phone.getSnapshot();
       const keep = async (write: Promise<(() => Promise<void>) | { undo(): Promise<void> }>) => {
         const done = await write;
         undos.get(phone)!.push(typeof done === 'function' ? done : done.undo);
@@ -543,6 +543,28 @@ describe('répliques, opérations au hasard', () => {
           () => keep(phone.removeItem(id)),
         );
       }
+      actions.push(() => keep(phone.addProject('Étagère')));
+      if (projects.length) {
+        const { id } = pick(projects);
+        const parents = steps.filter((other) => other.projectId === id && other.parentId === null);
+        actions.push(
+          () => keep(phone.updateProject(id, { notes: pick(['', 'deux\nlignes']) })),
+          () => keep(phone.setProjectDone(id, next(2) === 1)),
+          () => keep(phone.removeProject(id)),
+          () => keep(phone.addStep(id, 'Couper')),
+          () => keep(phone.addStep(id, 'Tracer', parents.length ? pick(parents).id : null)),
+          () => keep(phone.addNeed(id, { name: 'Vis', itemId: items.length ? pick(items).id : null, quantity: '6' })),
+        );
+      }
+      if (steps.length) {
+        const { id } = pick(steps);
+        actions.push(
+          () => keep(phone.setStepDone(id, next(2) === 1)),
+          () => keep(phone.moveStep(id, next(2) ? 1 : -1)),
+          () => keep(phone.removeStep(id)),
+        );
+      }
+      if (needs.length) actions.push(() => keep(phone.setNeedState(pick(needs).id, pick(['missing', 'toBuy', 'here']))));
       return pick(actions)();
     }
 

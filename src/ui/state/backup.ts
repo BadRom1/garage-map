@@ -46,9 +46,9 @@ export async function restoreBackup(inventory: Inventory): Promise<Done | void> 
 }
 
 function confirmReplace(inventory: Inventory, fileName: string): Promise<boolean> {
-  const { furniture, boxes, items } = inventory.getSnapshot();
+  const { furniture, boxes, items, projects } = inventory.getSnapshot();
   const photos = furniture.filter(({ photo }) => photo).length;
-  const current = `${plural(furniture.length, 'meuble')}, ${plural(boxes.length, 'boîte')}, ${plural(items.length, 'objet')} et ${plural(photos, 'photo')}`;
+  const current = `${plural(furniture.length, 'meuble')}, ${plural(boxes.length, 'boîte')}, ${plural(items.length, 'objet')}, ${plural(projects.length, 'projet')} et ${plural(photos, 'photo')}`;
   return ask(
     'Remplacer tout l’inventaire ?',
     `Le contenu actuel (${current}) sera effacé et remplacé par « ${fileName} ». À la prochaine synchro, tes autres appareils reviendront eux aussi à cette sauvegarde. Tu ne pourras pas annuler.`,

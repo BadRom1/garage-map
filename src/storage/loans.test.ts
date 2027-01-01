@@ -251,6 +251,6 @@ describe('sauvegarde', () => {
   // Les versions d’avant refusent ainsi le fichier en demandant une mise à jour, au lieu de parler d’un champ incorrect.
   it('porte un nouveau numéro de version', async () => {
     const { phone } = await openWithTool();
-    expect(JSON.parse(await phone.exportJson()).version).toBe(3);
+    expect(JSON.parse(await phone.exportJson()).version).toBe(4);
   });
 });

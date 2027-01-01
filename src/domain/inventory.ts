@@ -1,10 +1,12 @@
 import type { FrameEdits, NewImage } from './photo';
-import type { Box, Furniture, ItemKind, Photo, Place, ShelfPlace, Snapshot, Stock } from './types';
+import type { Box, Furniture, ItemKind, Need, Photo, Place, Project, ShelfPlace, Snapshot, Step, Stock } from './types';
 
 export type Undo = () => Promise<void>;
 export type Created = { id: string; undo: Undo };
 
 export type FurnitureInput = Pick<Furniture, 'letter' | 'name' | 'zone' | 'kind' | 'slots'>;
+
+export type NeedInput = Pick<Need, 'name' | 'itemId' | 'quantity'>;
 
 /** Propre à cet appareil : ni journalisé, ni synchronisé, ni dans le fichier, et oublié si la base est une copie. */
 export type BackupStatus = {
@@ -60,6 +62,26 @@ export interface Inventory {
   getBorrowers(): Promise<string[]>;
   moveItem(id: string, place: Place): Promise<Undo>;
   removeItem(id: string): Promise<Undo>;
+
+  addProject(name: string): Promise<Created>;
+  updateProject(id: string, input: Partial<Pick<Project, 'name' | 'notes'>>): Promise<Undo>;
+  setProjectDone(id: string, isDone: boolean): Promise<Undo>;
+  /** Ses étapes et ses besoins disparaissent avec lui, et reviennent si on annule. */
+  removeProject(id: string): Promise<Undo>;
+
+  /** À la fin. Avec `parentId`, une sous-étape ; elle n’en a pas elle-même. */
+  addStep(projectId: string, name: string, parentId?: string | null): Promise<Created>;
+  updateStep(id: string, input: Partial<Pick<Step, 'name' | 'note'>>): Promise<Undo>;
+  setStepDone(id: string, isDone: boolean): Promise<Undo>;
+  /** Avant (-1) ou après (1) sa voisine ; sans effet si elle est déjà au bout. */
+  moveStep(id: string, by: -1 | 1): Promise<Undo>;
+  /** Ses sous-étapes disparaissent avec elle, et reviennent si on annule. */
+  removeStep(id: string): Promise<Undo>;
+
+  addNeed(projectId: string, input: NeedInput): Promise<Created>;
+  updateNeed(id: string, input: Partial<NeedInput>): Promise<Undo>;
+  setNeedState(id: string, state: Need['state']): Promise<Undo>;
+  removeNeed(id: string): Promise<Undo>;
 
   /** Photos comprises. */
   exportJson(): Promise<string>;

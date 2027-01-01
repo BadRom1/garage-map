@@ -107,6 +107,13 @@ Dependabot propose une fois par mois au plus une PR pour npm et une pour les act
 42. **Écran d'accueil** : la recherche d'abord, puis trois raccourcis (scanner, ajouter, prêter), ce qui reste à faire et les objets consultés récemment.
     - **Objets récents** : dans la base locale (`storage/local.ts`), donc ni synchronisés, ni copiés par Android, ni dans le fichier de sauvegarde : ce qu'on cherche ne regarde que cet appareil.
     - **Prêter** (`LendScreen`) : ne propose que les outils pas encore prêtés, et la même recherche que l'accueil. Prêter depuis l'étagère reste possible.
+43. **Projets** (`project.ts`) : un projet a des étapes (avec un seul niveau de sous-étapes) et des besoins. Ce sont trois entités du journal, et non un seul bloc : deux appareils peuvent cocher chacun une étape sans s'écraser.
+    - **Ce qui manque** : pour un objet de l'inventaire, son stock et son prêt font foi, l'état du besoin n'est pas lu. Un outil seulement sorti ne manque pas : il est sans doute déjà sur le chantier. Les quantités sont du texte, car l'inventaire ne compte pas les pièces.
+    - **Courses** : un besoin hors inventaire marqué « À racheter » s'ajoute à la liste tant que son projet est en cours. Un objet de l'inventaire y est par son stock, avec le nom des projets qui en ont besoin.
+    - **Suppression** : seule la ligne du projet, ou de l'étape, est supprimée, et `load` cache son contenu. L'annuler remet donc tout, même ce qu'un autre appareil a ajouté entre-temps. L'import, lui, supprime aussi ce contenu caché.
+    - **Objet supprimé** : le besoin garde son nom et redevient « pas dans le garage ».
+    - **Ordre des étapes** : une position à virgule, comme les meubles. À position égale après une fusion, l'identifiant départage de la même façon partout.
+    - **Versions** : protocole 6 et sauvegarde 4. Un appareil pas à jour refuse l'échange et le fichier ; les sauvegardes plus anciennes se lisent toujours.
 
 ## Limites des prêts
 

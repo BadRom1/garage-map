@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { GARAGE } from '../domain/fixtures';
 import { shoppingList } from '../domain/places';
-import { backupText, countsText, dateText, duplicatesText, itemStatus, newDuplicates, outText, photosText, shoppingText } from './labels';
+import { needStatus } from '../domain/project';
+import type { Item, Need } from '../domain/types';
+import { backupText, countsText, dateText, duplicatesText, itemStatus, needAction, needText, newDuplicates, outText, photosText, progressText, readyText, shoppingText } from './labels';
 
 describe('bilan de la synchro', () => {
+  const none = { furniture: 0, box: 0, item: 0, project: 0, step: 0, need: 0 };
   it.each([
-    [{ furniture: 0, box: 0, item: 0 }, 'rien'],
-    [{ furniture: 1, box: 0, item: 0 }, '1 meuble'],
-    [{ furniture: 0, box: 1, item: 12 }, '1 boîte et 12 objets'],
-    [{ furniture: 2, box: 3, item: 1 }, '2 meubles, 3 boîtes et 1 objet'],
+    [{ ...none, furniture: 0, box: 0, item: 0 }, 'rien'],
+    [{ ...none, furniture: 1, box: 0, item: 0 }, '1 meuble'],
+    [{ ...none, furniture: 0, box: 1, item: 12 }, '1 boîte et 12 objets'],
+    [{ ...none, furniture: 2, box: 3, item: 1 }, '2 meubles, 3 boîtes et 1 objet'],
+    [{ ...none, project: 1, step: 4, need: 2 }, '1 projet, 4 étapes et 2 besoins'],
   ])('%o : %s', (counts, text) => expect(countsText(counts)).toBe(text));
 });
 
@@ -80,8 +84,42 @@ describe('liste à racheter, à partager', () => {
 
   it('ne nomme que les parties qui servent, et rien si tout y est', () => {
     const { out, low } = shoppingList(GARAGE);
-    expect(shoppingText({ out: [], low: low.slice(0, 1) })).toBe('Bientôt vide :\n- Mèche béton 12 × 160');
-    expect(shoppingText({ out: out.slice(0, 1), low: [] })).toBe('À racheter :\n- Mèche métal 6');
-    expect(shoppingText({ out: [], low: [] })).toBe('');
+    expect(shoppingText({ out: [], low: low.slice(0, 1), needs: [] })).toBe('Bientôt vide :\n- Mèche béton 12 × 160');
+    expect(shoppingText({ out: out.slice(0, 1), low: [], needs: [] })).toBe('À racheter :\n- Mèche métal 6');
+    expect(shoppingText({ out: [], low: [], needs: [] })).toBe('');
+    const needs = [{ name: 'Huile de lin', quantity: '1 L' }, { name: 'Équerre', quantity: '' }] as Need[];
+    expect(shoppingText({ out: [], low: [], needs })).toBe('Pour tes projets :\n- Huile de lin (1 L)\n- Équerre');
+  });
+});
+
+describe('projets', () => {
+  const need = (patch: Partial<Need>): Need => ({ id: 'n', projectId: 'p', name: 'Huile', itemId: null, quantity: '', state: 'missing', ...patch });
+  const about = (name: string, item: Partial<Item> = {}, patch: Partial<Need> = {}) => {
+    const items = GARAGE.items.map((found) => (found.name === name ? { ...found, ...item } : found));
+    const snapshot = { ...GARAGE, items };
+    const status = needStatus(snapshot, need({ itemId: items.find((found) => found.name === name)?.id ?? null, ...patch }));
+    return [needText(snapshot, status), needAction(status)?.label ?? null];
+  };
+  const since = new Date(2026, 11, 12).getTime();
+
+  it.each([
+    ['écrit à la main', about(''), ['Pas dans le garage', 'À racheter']],
+    ['à acheter', about('', {}, { state: 'toBuy', quantity: '1 L' }), ['Il en faut 1 L · Dans ta liste de courses', 'Racheté']],
+    ['acheté', about('', {}, { state: 'here' }), ['Tu l’as', null]],
+    ['bientôt vide, dans une boîte', about('Cheville Molly 6 × 52', { stock: 'low' }), ['Boîte 4 · Bientôt vide', 'À racheter']],
+    ['épuisé', about('Colle à bois', { stock: 'out' }), ['À racheter', 'Racheté']],
+    ['en stock', about('Colle à bois', {}, { quantity: '6' }), ['Il en faut 6 · Il y en a', null]],
+    ['prêté', about('Marteau', { isOut: { to: 'Paul', since } }), ['Prêté à Paul depuis le 12/12/2026', 'Rangé']],
+    ['sorti', about('Marteau', { isOut: { to: '', since } }), ['Sorti depuis le 12/12/2026', null]],
+    ['rangé', about('Marteau'), ['À sa place', null]],
+  ])('%s', (_, found, expected) => expect(found).toEqual(expected));
+
+  it('avancement et préparation', () => {
+    expect([{ done: 0, total: 0 }, { done: 0, total: 3 }, { done: 1, total: 1 }, { done: 4, total: 7 }].map(progressText)).toEqual(['Aucune étape', '0 étape sur 3', '1 étape sur 1', '4 étapes sur 7']);
+    expect(readyText({ missing: 0, needs: 0, done: 0 })).toBeNull();
+    expect(readyText({ missing: 1, needs: 3, done: 0 })).toBe('Il manque 1 chose');
+    expect(readyText({ missing: 3, needs: 3, done: 2 })).toBe('Il manque 3 choses');
+    expect(readyText({ missing: 0, needs: 3, done: 0 })).toBe('Tout est là, tu peux commencer');
+    expect(readyText({ missing: 0, needs: 3, done: 2 })).toBe('Tout est là');
   });
 });
