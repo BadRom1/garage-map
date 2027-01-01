@@ -28,15 +28,22 @@ export function AddStepScreen({ projectId, parentId }: { projectId: string; pare
   const steps = parentId === null ? groups.map(({ step }) => step) : (parent?.children ?? []);
   const word = parentId === null ? 'étape' : 'sous-étape';
 
-  const add = () => {
-    const name = cleanName(text);
+  /** `typed` : ce que le champ contient vraiment ; l’état peut être en retard sur une saisie rapide. */
+  const add = (typed: string) => {
+    const name = cleanName(typed);
     setIsEmptyRefused(!name);
     if (!name) return;
-    void run('add-step', async () => {
-      // La liste en dessous le montre : un message couvrirait la flèche de retour.
-      await inventory.addStep(projectId, name, parentId);
-      setText('');
-      input.current?.focus();
+    // Vidé tout de suite : on tape déjà l’étape suivante. Une clé par nom, pour ne pas ignorer deux étapes rapprochées.
+    setText('');
+    input.current?.focus();
+    void run(`add-step:${name}`, async () => {
+      try {
+        // La liste en dessous le montre : un message couvrirait la flèche de retour.
+        await inventory.addStep(projectId, name, parentId);
+      } catch (error) {
+        setText((now) => now || name);
+        throw error;
+      }
     });
   };
 
@@ -56,7 +63,7 @@ export function AddStepScreen({ projectId, parentId }: { projectId: string; pare
           autoFocus
           returnKeyType="done"
           submitBehavior="submit"
-          onSubmitEditing={add}
+          onSubmitEditing={({ nativeEvent }) => add(nativeEvent.text)}
           error={isEmptyRefused ? `Écris cette ${word}.` : null}
         />
         {steps.length > 0 && (
@@ -68,7 +75,7 @@ export function AddStepScreen({ projectId, parentId }: { projectId: string; pare
         )}
       </ScrollView>
       <Footer atBottom>
-        <Button label={`Ajouter cette ${word}`} big onPress={add} />
+        <Button label={`Ajouter cette ${word}`} big onPress={() => add(text)} />
       </Footer>
     </Screen>
   );

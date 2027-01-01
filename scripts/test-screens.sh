@@ -20,6 +20,8 @@ finish() {
   adb logcat -d > "$output/logcat.txt" || true
   # L'essentiel aussi dans la sortie : les fichiers joints à la CI ne sont pas toujours à portée.
   if (( status )); then
+    echo '--- Textes à l'"'"'écran au moment de l'"'"'échec'
+    find "$output" -name 'commands*.json' -exec jq -r '.. | objects | select(has("hierarchyRoot")) | .. | objects | (.text?, .accessibilityText?, .hintText?) | strings | select(. != "")' {} + | uniq | head -200 || true
     echo '--- Journal de l'"'"'appli'
     grep -E "$package|ANR in|ReactNative|AndroidRuntime|SoLoader|SQLite| F (DEBUG|libc) " "$output/logcat.txt" | tail -300 || true
   fi

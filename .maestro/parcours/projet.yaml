@@ -15,9 +15,12 @@ name: Un projet dit ce qui manque, et l’ajoute aux courses
 - tapOn: Couper les planches
 - inputText: Couper
 - pressKey: Enter
+# Le champ est vide à nouveau : « Couper » est donc bien dans la liste, et non plus dans la saisie.
+- assertVisible: Couper les planches
 - assertVisible: Couper
 - inputText: Poncer
 - pressKey: Enter
+- assertVisible: Couper les planches
 - assertVisible: Poncer
 - hideKeyboard
 - tapOn: Retour
