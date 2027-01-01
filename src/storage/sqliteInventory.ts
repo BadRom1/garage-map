@@ -1,5 +1,6 @@
 import { InventoryError, type BackupStatus, type Created, type FurnitureInput, type Inventory, type Undo } from '../domain/inventory';
 import { completeItem } from '../domain/item';
+import { borrowerOf } from '../domain/loan';
 import { cleanName, cleanText } from '../domain/names';
 import { mergeFrames, photoError, readPhoto } from '../domain/photo';
 import { MAX_BOX_NUMBER } from '../domain/places';
@@ -131,6 +132,17 @@ async function readLastBoxNumber(db: SqlDb): Promise<number> {
     `SELECT max(coalesce((SELECT max(CAST(value AS INTEGER)) FROM change WHERE entity = 'box' AND field = 'number'), 0), coalesce((SELECT CAST(value AS INTEGER) FROM meta WHERE key = '${LAST_BOX_NUMBER}'), 0)) AS last`,
   );
   return last;
+}
+
+const MAX_BORROWERS = 5;
+
+/** Dans le journal, car un outil rangé ne dit plus à qui il a été prêté. */
+async function readBorrowers(db: SqlDb): Promise<string[]> {
+  const rows = await db.all<{ name: string }>(
+    `SELECT json_extract(value, '$.to') AS name FROM change WHERE entity = 'item' AND field = 'isOut' AND name <> ''
+     GROUP BY name ORDER BY max(clock) DESC LIMIT ${MAX_BORROWERS}`,
+  );
+  return rows.map(({ name }) => name);
 }
 
 type Change<K extends EntityKind> = { save?: Entities[K]; remove?: string };
@@ -306,7 +318,11 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
     renameItem: (id, name, kind?: ItemKind) => update('item', id, { name: cleanName(name), ...(kind && { kind }) }),
     setKind: (id, kind) => update('item', id, { kind }),
     setStock: (id, stock) => update('item', id, { stock }),
-    setOut: (id, isOut) => update('item', id, { isOut }),
+    setOut: async (id, isOut, to = '') => {
+      const name = cleanName(to);
+      return update('item', id, (before) => ({ isOut: isOut && (before.isOut && borrowerOf(before) === name ? before.isOut : { to: name, since: deps.now() }) }));
+    },
+    getBorrowers: () => enqueue(() => readBorrowers(db)),
     moveItem: async (id, place) => update('item', id, { place: cleanPlace(place) }),
     removeItem: (id) => remove('item', id),
 

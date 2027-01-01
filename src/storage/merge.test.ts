@@ -536,6 +536,7 @@ describe('répliques, opérations au hasard', () => {
           () => keep(phone.setKind(id, pick(['tool', 'supply', 'consumable']))),
           () => keep(phone.setStock(id, pick(['ok', 'low', 'out']))),
           () => keep(phone.setOut(id, next(2) === 1)),
+          () => keep(phone.setOut(id, true, pick(['Camille', 'Alix']))),
           () => keep(phone.moveItem(id, place())),
           () => keep(phone.moveItem(id, place())),
           () => keep(phone.removeItem(id)),
@@ -585,9 +586,9 @@ describe('répliques, opérations au hasard', () => {
     }
     // Les tables disent la même chose que le journal, entités supprimées comprises.
     const now = lastValues(history);
-    for (const { id, is_out, stock, deleted_at } of await phones[0].db.all<Record<string, unknown>>('SELECT * FROM item')) {
+    for (const { id, is_out, loan, stock, deleted_at } of await phones[0].db.all<Record<string, unknown>>('SELECT * FROM item')) {
       const fields = ['isOut', 'stock', 'deletedAt'].map((field) => now('item', id as string, field));
-      expect([is_out === 1, stock, deleted_at]).toEqual(fields);
+      expect([loan === null ? is_out === 1 : JSON.parse(loan as string), stock, deleted_at]).toEqual(fields);
     }
 
     if (history.length > new Set(lines.map((line) => JSON.stringify(line))).size) seen.repaired++;

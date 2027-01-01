@@ -29,7 +29,7 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 4. **Lettres de meuble** : A à Z sauf M (confusion avec les filetages M6, M8). On ne peut pas prendre une lettre déjà prise, mais une fusion peut en laisser deux (décision 14). Le numéro d'étagère se compte de haut en bas à partir de 1, jusqu'à 40.
 5. **Annuler** : chaque écriture renvoie une fonction d'annulation, elle-même enregistrée comme une nouvelle écriture. Elle ne remet que les champs qui ont encore la valeur écrite : ce qui a changé depuis, ici ou par une fusion, n'est pas écrasé. Elle est refusée si plus rien n'est à remettre.
 6. **Sauvegarde** : export et import d'un fichier JSON versionné. L'import remplace tout, après confirmation. Tout inventaire accepté par l'appli se réimporte à l'identique : la lecture applique les mêmes règles que la saisie (`cleanName`, `completeItem`, `checkEntity`). Le fichier contient le plus grand numéro de boîte jamais attribué ; l'import garde le plus grand du fichier et de la base.
-7. **Trois types d'objet** (`kind`). Un outil (`tool`) est à sa place ou sorti, sans stock. Une fourniture (`supply`, ce qu'on pose) et un consommable (`consumable`, ce qui s'use ou se vide) ont un état de stock et peuvent être à racheter. Le type est proposé d'après le nom ; s'il n'est pas reconnu, l'utilisateur choisit.
+7. **Trois types d'objet** (`kind`). Un outil (`tool`) est à sa place, sorti ou prêté (38), sans stock. Une fourniture (`supply`, ce qu'on pose) et un consommable (`consumable`, ce qui s'use ou se vide) ont un état de stock et peuvent être à racheter. Le type est proposé d'après le nom ; s'il n'est pas reconnu, l'utilisateur choisit.
 8. **Nombres d'un nom** : un 0 n'est pas une dimension. « a/b » est une fraction de pouce si a < b et si b vaut 2, 4, 8, 16, 32 ou 64 ; sinon ce sont deux dimensions (« 12/13 »).
 9. **Clavier** : `Screen` réserve la place du clavier, `Footer` colle le bouton principal juste au-dessus. Le message de confirmation passe alors en haut de l'écran.
 10. **Double appui** : tout appui qui change d'écran passe par `useGo`, qui ignore le second.
@@ -83,6 +83,21 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
     - **Trois fichiers** : `data_extraction_rules` pour Android 12 et plus, `full_backup_content` avant, en deux versions. `requireFlags`, qui réserve les photos au transfert direct, n'existe que depuis Android 9 ; avant, cet attribut fait échouer toute la sauvegarde.
     - **Base copiée au repos** : Android arrête l'appli avant de copier ses fichiers (mode « restreint »). Depuis Android 16 ce n'est plus garanti, d'où la propriété `PROPERTY_USE_RESTRICTED_BACKUP_MODE` dans le manifeste. Elle pourrait disparaître d'une version future d'Android.
 
+38. **Prêts** (`domain/loan.ts`) : outils seulement. Une fourniture ou un consommable qu'on donne ne revient pas.
+    - **Un seul champ journalisé**, `isOut`, celui d'avant : `false`, ou `{to, since}`, à qui (vide si l'outil est sorti sans être prêté) et depuis quand. « Le dernier gagne » porte sur le tout : jamais le nom de l'un avec la date de l'autre, ni un outil rangé mais encore prêté. Un champ à part aurait permis le second cas, face aux lignes déjà écrites.
+    - **Date** : l'heure de l'appareil qui prête. Changer d'emprunteur en donne une nouvelle, redire la même chose la garde.
+    - **Outils sortis avant les prêts** : `true` reste valable, dans le journal comme dans la base, et veut dire « date inconnue ». L'heure de la ligne du journal ne la remplace pas : après une restauration, ce serait celle de la restauration.
+    - **Noms proposés** : les cinq derniers du journal, car un outil rangé ne dit plus à qui il a été prêté.
+    - **Recherche** : un outil trouvé seulement par son emprunteur vient en dernier, dans un groupe à part. Le reste des résultats ne change pas.
+    - **Versions d'avant** : elles refuseraient toute synchro contenant un prêt, d'où une nouvelle version du protocole (5). Chacun garde ses changements, et tout se rejoint une fois les appareils à jour. La sauvegarde passe en version 3 ; les versions 1 et 2 se lisent toujours.
+39. **Partager la liste à racheter** : `Share` de React Native envoie un texte simple (`shoppingText`), sans fichier ni dépendance.
+
+## Limites des prêts
+
+- **Nom mal écrit** : le corriger redonne la date du jour. Il reste parmi les noms proposés jusqu'à ce que cinq autres aient servi.
+- **Noms gardés** : comme tout le journal, les noms des emprunteurs ne s'effacent pas, et sont donnés aux autres appareils du groupe.
+- **Heure fausse** sur l'appareil qui prête : la date affichée l'est aussi.
+
 ## Limites des photos
 
 - **Essais sur Android** : prise de vue, galerie, réencodage, fichiers et tracé au doigt ne sont vérifiables que sur téléphone.
@@ -113,7 +128,7 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 - **Retour à l'ancienne clé** : après un changement de clé, scanner le code d'un appareil resté à l'ancienne ramène dans l'ancien groupe, puisque celui qui scanne rejoint celui qui affiche. L'écran le dit.
 - **« Dernière synchro »** : c'est la dernière fois qu'un membre avait le même inventaire, après un échange ou d'après son annonce. Android peut montrer quelques minutes l'annonce d'un appareil parti sans prévenir.
 - **Annonce perdue** par le Wi-Fi : l'appareil qui devait venir ne sait pas qu'il y a du nouveau. La modification suivante, un relais, « Synchroniser maintenant » ou le retour dans l'appli rattrapent.
-- **Versions différentes** : un appareil resté à la version précédente ne voit pas les nouveaux, et inversement. Il faut tous les mettre à jour.
+- **Versions différentes** : un appareil resté à la version 1.0.18 et un plus récent se voient, mais refusent d'échanger et demandent la mise à jour. Il faut tous les mettre à jour.
 - **Clé déjà copiée par Android** : jusqu'à la version 1.0.18, la clé était dans la base copiée sur Internet. La copie suivante remplace l'ancienne ; « Changer la clé » rend celle-ci inutile.
 - **Clé effacée** : elle l'est des fichiers de SQLite, pas forcément de la mémoire physique du téléphone.
 - **Liste qui bouge** : une fusion peut encore décaler une liste qu'on lit sans la toucher, ou qu'on fait défiler longtemps d'un même geste.

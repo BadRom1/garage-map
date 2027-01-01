@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GARAGE } from '../domain/fixtures';
-import { backupText, countsText, dateText, duplicatesText, newDuplicates, photosText } from './labels';
+import { shoppingList } from '../domain/places';
+import { backupText, countsText, dateText, duplicatesText, itemStatus, newDuplicates, outText, photosText, shoppingText } from './labels';
 
 describe('bilan de la synchro', () => {
   it.each([
@@ -44,4 +45,43 @@ it('date de la dernière sauvegarde', () => {
   const at = new Date(2026, 1, 3, 9, 5).getTime();
   expect(backupText(null, at)).toBe('Dernière sauvegarde confirmée sur cet appareil : jamais.');
   expect(backupText(at, at)).toBe('Dernière sauvegarde confirmée sur cet appareil : aujourd’hui à 09:05.');
+});
+
+describe('outil sorti ou prêté', () => {
+  const hammer = GARAGE.items.find(({ name }) => name === 'Marteau')!;
+  const since = new Date(2026, 1, 3, 9, 5).getTime();
+  it.each([
+    [{ to: 'Camille', since }, 'Prêté à Camille depuis le 03/02/2026'],
+    [{ to: '', since }, 'Sorti depuis le 03/02/2026'],
+    [true, 'Sorti, date inconnue'],
+  ] as const)('%o : %s', (isOut, text) => {
+    expect(outText({ isOut })).toBe(text);
+    expect(itemStatus({ ...hammer, isOut })).toBe(`Outil, ${text.charAt(0).toLowerCase()}${text.slice(1)}`);
+  });
+
+  it('à sa place', () => expect(itemStatus(hammer)).toBe('Outil, à sa place'));
+});
+
+describe('liste à racheter, à partager', () => {
+  it('donne les épuisés, puis les bientôt vides', () =>
+    expect(shoppingText(shoppingList(GARAGE))).toBe(
+      [
+        'À racheter :',
+        '- Mèche métal 6',
+        '- Cheville nylon 8 × 40',
+        '- Silicone sanitaire blanc',
+        '',
+        'Bientôt vide :',
+        '- Mèche béton 12 × 160',
+        '- Vis à bois 4 × 40',
+        '- Papier abrasif grain 120',
+      ].join('\n'),
+    ));
+
+  it('ne nomme que les parties qui servent, et rien si tout y est', () => {
+    const { out, low } = shoppingList(GARAGE);
+    expect(shoppingText({ out: [], low: low.slice(0, 1) })).toBe('Bientôt vide :\n- Mèche béton 12 × 160');
+    expect(shoppingText({ out: out.slice(0, 1), low: [] })).toBe('À racheter :\n- Mèche métal 6');
+    expect(shoppingText({ out: [], low: [] })).toBe('');
+  });
 });

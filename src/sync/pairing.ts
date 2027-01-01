@@ -1,7 +1,7 @@
 import { failure } from './errors';
 
 /** À augmenter dès qu’un appareil resté à l’ancienne version ne saurait plus lire les messages. */
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 
 /** AES-256. */
 export const KEY_SIZE = 32;

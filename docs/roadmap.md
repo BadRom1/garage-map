@@ -10,6 +10,9 @@
 4. **Groupe de plus de deux appareils** (en cours).
    - Fait : clé commune, ajout par QR code depuis n'importe quel membre, propagation directe ou par relais, photos comprises, départ, changement de clé.
    - À faire : essai sur trois appareils.
+5. **Prêts et liste à partager** (en cours).
+   - Fait : à qui un outil est prêté et depuis quand, liste des outils sortis, recherche par emprunteur, liste à racheter envoyée en texte.
+   - À faire : essai sur téléphone.
 
 ## Photos des meubles, pour plus tard
 

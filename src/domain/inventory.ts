@@ -52,7 +52,10 @@ export interface Inventory {
   /** Devenir un outil efface l’état de stock ; cesser de l’être remet l’objet à sa place. */
   setKind(id: string, kind: ItemKind): Promise<Undo>;
   setStock(id: string, stock: Stock): Promise<Undo>;
-  setOut(id: string, isOut: boolean): Promise<Undo>;
+  /** `to` : à qui l’outil est prêté. La date est celle du moment, sauf si rien ne change. */
+  setOut(id: string, isOut: boolean, to?: string): Promise<Undo>;
+  /** Les derniers emprunteurs, le plus récent d’abord, outils rendus compris. */
+  getBorrowers(): Promise<string[]>;
   moveItem(id: string, place: Place): Promise<Undo>;
   removeItem(id: string): Promise<Undo>;
 
