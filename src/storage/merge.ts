@@ -1,9 +1,9 @@
 import type { ChangeLine } from '../domain/replica';
-import type { Entities, EntityKind } from '../domain/rules';
+import { KINDS, type Entities, type EntityKind } from '../domain/rules';
 import type { SqlDb } from './db';
 import { syncError } from './journal';
 import { MAPPINGS, type Row } from './rows';
-import { complete, isSame, KINDS, save, upsert, type NewLine } from './save';
+import { complete, isSame, save, upsert, type NewLine } from './save';
 
 type Winner = { entity: EntityKind; entity_id: string; field: string; value: string };
 
@@ -47,7 +47,8 @@ export async function rebuild(db: SqlDb, lines: readonly ChangeLine[]): Promise<
       }
       rows.push({ ...toRow(entity), deleted_at: deletedAt as number | null });
     }
-    if (kind !== 'furniture') await checkKnown(db, 'furniture', rows.map((row) => row.furniture_id));
+    if (kind === 'step' || kind === 'need') await checkKnown(db, 'project', rows.map((row) => row.project_id));
+    if (kind === 'box' || kind === 'item') await checkKnown(db, 'furniture', rows.map((row) => row.furniture_id));
     if (kind === 'item') await checkKnown(db, 'box', rows.map((row) => row.box_id));
     await upsert(db, kind, rows);
   }

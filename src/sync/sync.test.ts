@@ -62,6 +62,8 @@ async function synchronize(host: Phone, guest: Phone): Promise<[SyncReport, Sync
 const wrapped = (wrap: (channel: ByteChannel) => ByteChannel): Transport => ({ ...nodeTransport, connect: async (host, port) => wrap(await nodeTransport.connect(host, port)) });
 const failed = { name: 'InventoryError', code: 'sync-failed' };
 
+const none = { furniture: 0, box: 0, item: 0, project: 0, step: 0, need: 0 };
+
 describe('code à scanner', () => {
   const pairing = { host: '192.168.1.20', port: 41234, key: nodeCrypto.randomBytes(32) };
 
@@ -94,10 +96,9 @@ describe('synchro sur un vrai réseau local', () => {
 
     const [host, guest] = await synchronize(a, b);
     await expectSame(a, b);
-    expect(host).toEqual({ sent: { furniture: 1, box: 1, item: 0 }, received: { furniture: 1, box: 0, item: 1 }, hasLeftGroup: false });
+    expect(host).toEqual({ sent: { ...none, furniture: 1, box: 1 }, received: { ...none, furniture: 1, item: 1 }, hasLeftGroup: false });
     expect(guest).toEqual({ sent: host.received, received: host.sent, hasLeftGroup: false });
 
-    const none = { furniture: 0, box: 0, item: 0 };
     expect(await synchronize(b, a)).toEqual(Array(2).fill({ sent: none, received: none, hasLeftGroup: false }));
   });
 

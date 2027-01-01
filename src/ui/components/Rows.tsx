@@ -26,14 +26,14 @@ export const blockEdge = (first: boolean, last: boolean): ViewStyle => ({
   overflow: 'hidden',
 });
 
-type PlaceRowProps = { name: string; sub?: string; code: string; onPress: () => void; first: boolean; last: boolean };
+type PlaceRowProps = { name: string; sub?: string; /** Absent s’il n’est pas dans le garage. */ code?: string; onPress: () => void; first: boolean; last: boolean };
 
 export function PlaceRow({ name, sub, code, onPress, first, last }: PlaceRowProps) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[name, sub, `rangé en ${code}`].filter(Boolean).join(', ')}
+      accessibilityLabel={[name, sub, code && `rangé en ${code}`].filter(Boolean).join(', ')}
       android_ripple={ripple}
       style={[styles.row, blockEdge(first, last)]}>
       <View style={styles.text}>
@@ -44,21 +44,21 @@ export function PlaceRow({ name, sub, code, onPress, first, last }: PlaceRowProp
           </Txt>
         )}
       </View>
-      <CodeTag code={code} />
+      {!!code && <CodeTag code={code} />}
     </Pressable>
   );
 }
 
 type ActionRowProps = PlaceRowProps & { sub: string; /** Le bouton à droite. */ action: string; onAction: () => void };
 
-/** Mène à l’objet, avec un bouton pour le traiter sans ouvrir son meuble. */
+/** Mène à l’objet ou au besoin, avec un bouton pour le traiter sans l’ouvrir. */
 export function ActionRow({ name, sub, code, action, onPress, onAction, first, last }: ActionRowProps) {
   return (
     <View style={[styles.actionRow, blockEdge(first, last)]}>
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${name}, ${lowerFirst(sub)}, se range en ${code}`} android_ripple={ripple} style={styles.name}>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${name}, ${lowerFirst(sub)}${code ? `, se range en ${code}` : ''}`} android_ripple={ripple} style={styles.name}>
         <Txt weight="semibold">{name}</Txt>
         <Txt size={14} color={colors.muted}>
-          {sub} · se range en {code}
+          {code ? `${sub} · se range en ${code}` : sub}
         </Txt>
       </Pressable>
       <Button label={action} variant="light" accessibilityLabel={`${action} : ${name}`} onPress={onAction} />

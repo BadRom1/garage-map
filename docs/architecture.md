@@ -10,6 +10,7 @@ Quelques utilisateurs, un appareil chacun : deux le plus souvent, une dizaine au
 | `src/domain/` | Règles pures : types, analyse de texte, recherche, emplacements | rien |
 | `src/storage/` | SQLite et fichiers des photos : schéma, migrations, dépôt, export/import, journal et fusion | `domain` |
 | `src/sync/` | Échange entre les appareils d’un groupe : QR code, synchro automatique, trames chiffrées, protocole, adaptateurs réseau et AES | `domain`, dont les interfaces `Replica` et `GroupStore` |
+| `src/update/` | Recherche d'une nouvelle version sur GitHub | `domain`, dont l'interface `Updates` |
 | `src/ui/` | Composants, thème, contexte React | `domain`, dont les interfaces `Inventory`, `Synchronizer` et `AutoSync` |
 | `src/app/` | Routes Expo Router, minces ; ouvre le stockage et la synchro, et les injecte dans `InventoryProvider` | `ui`, `storage`, `sync` |
 | `plugins/` | Plugin de configuration Expo : ce qu'Android copie de lui-même | rien |
@@ -104,6 +105,21 @@ Dependabot propose une fois par mois au plus une PR pour npm et une pour les act
 41. **Planche à imprimer** (`ui/stickers.ts`) : une page HTML confiée à `expo-print`, qui ouvre l'écran d'impression d'Android ; on peut aussi y enregistrer un PDF. Tout se fait hors ligne. `expo-print` n'ajoute rien au manifeste.
     - **Taille** : 12 étiquettes de 94 × 42 mm par feuille A4. Le QR code fait 34 mm avec sa marge, 28 mm sans, et chaque module 0,75 mm : lisible à une trentaine de centimètres, avec de la réserve si l'imprimante réduit un peu. La correction Q tolère un quart de surface abîmée.
     - **Réglages du téléphone** : la taille du texte d'Android agrandirait aussi la planche. `textZoom: 100` l'évite ; le code Android d'`expo-print` le lit, même si le type de `printAsync` ne le dit pas.
+42. **Écran d'accueil** : la recherche d'abord, puis trois raccourcis (scanner, ajouter, prêter), ce qui reste à faire et les objets consultés récemment.
+    - **Objets récents** : dans la base locale (`storage/local.ts`), donc ni synchronisés, ni copiés par Android, ni dans le fichier de sauvegarde : ce qu'on cherche ne regarde que cet appareil.
+    - **Prêter** (`LendScreen`) : ne propose que les outils pas encore prêtés, et la même recherche que l'accueil. Prêter depuis l'étagère reste possible.
+43. **Projets** (`project.ts`) : un projet a des étapes (avec un seul niveau de sous-étapes) et des besoins. Ce sont trois entités du journal, et non un seul bloc : deux appareils peuvent cocher chacun une étape sans s'écraser.
+    - **Ce qui manque** : pour un objet de l'inventaire, son stock et son prêt font foi, l'état du besoin n'est pas lu. Un outil seulement sorti ne manque pas : il est sans doute déjà sur le chantier. Les quantités sont du texte, car l'inventaire ne compte pas les pièces.
+    - **Courses** : un besoin hors inventaire marqué « À racheter » s'ajoute à la liste tant que son projet est en cours. Un objet de l'inventaire y est par son stock, avec le nom des projets qui en ont besoin.
+    - **Suppression** : seule la ligne du projet, ou de l'étape, est supprimée, et `load` cache son contenu. L'annuler remet donc tout, même ce qu'un autre appareil a ajouté entre-temps. L'import, lui, supprime aussi ce contenu caché.
+    - **Objet supprimé** : le besoin garde son nom et redevient « pas dans le garage ».
+    - **Ordre des étapes** : une position à virgule, comme les meubles. À position égale après une fusion, l'identifiant départage de la même façon partout.
+    - **Versions** : protocole 6 et sauvegarde 4. Un appareil pas à jour refuse l'échange et le fichier ; les sauvegardes plus anciennes se lisent toujours.
+44. **Mise à jour** (`domain/release.ts`, `src/update/`) : l'appli lit la dernière version publiée sur GitHub, à l'ouverture puis au plus toutes les 6 heures. C'est sa seule demande à Internet. Sans connexion, elle ne dit rien.
+    - **Installation** : « Télécharger » ouvre l'adresse de l'APK dans le navigateur, et Android propose de l'installer. L'installer depuis l'appli demanderait la permission `REQUEST_INSTALL_PACKAGES`, pour un ou deux appuis de moins.
+    - **Confiance** : seule l'adresse de l'APK de ce dépôt est acceptée, et Android refuse une APK signée avec une autre clé.
+    - **« Plus tard »** n'est pas enregistré : la carte revient à l'ouverture suivante, car des appareils de versions différentes peuvent ne plus se synchroniser.
+    - **Compilation à la main** (version x.y.0) : pas de recherche automatique. Les parcours d'émulateur ne dépendent donc pas du réseau.
 
 ## Limites des prêts
 

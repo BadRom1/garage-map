@@ -1,0 +1,59 @@
+appId: app.garagemap
+name: Un projet dit ce qui manque, et l’ajoute aux courses
+---
+- runFlow: ../commun/creer.yaml
+- tapOn: Projets
+- assertVisible: Aucun projet pour l’instant
+- tapOn: Nouveau projet
+- tapOn: Étagère du salon
+- inputText: Etagere
+- hideKeyboard
+- tapOn: Créer le projet
+- assertVisible: Aucune étape
+# Deux étapes d’affilée : l’écran reste ouvert.
+- tapOn: Ajouter une étape
+- tapOn: Couper les planches
+- inputText: Couper
+- pressKey: Enter
+# Le champ est vide à nouveau : « Couper » est donc bien dans la liste, et non plus dans la saisie.
+- assertVisible: Couper les planches
+- assertVisible: Couper
+- inputText: Poncer
+- pressKey: Enter
+- assertVisible: Couper les planches
+- assertVisible: Poncer
+# Sans `hideKeyboard` : c’est un Retour d’Android, qui quitte l’écran si le clavier est déjà fermé.
+- tapOn: Retour
+# La liste des projets affiche aussi l’avancement : ce bouton n’est que sur le projet.
+- assertVisible: Modifier le projet
+- assertVisible: 0 étape sur 2
+- tapOn: Couper
+- assertVisible: 1 étape sur 2
+# Un objet du garage, puis une chose qu’on n’a pas.
+- tapOn: Ajouter un besoin
+- tapOn: Perceuse
+- inputText: colle
+- tapOn: Colle bois, Consommable, il y en a, rangé en A3
+- assertVisible: Déjà dans le projet
+- tapOn: Perceuse
+- inputText: Huile
+- tapOn: Ajouter « Huile », pas dans le garage
+- tapOn: Retour
+- assertVisible: 1 étape sur 2 · Il manque 1 chose
+- scrollUntilVisible:
+    element: "À racheter : Huile"
+    centerElement: true
+- tapOn: "À racheter : Huile"
+- tapOn: Courses
+- assertVisible: 1 article à prévoir
+- assertVisible: Huile, pour Etagere
+- tapOn: "Racheté : Huile"
+- assertVisible: 0 article à prévoir
+# Tout survit à la fermeture.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Que cherches-tu \?
+    timeout: 90000
+- tapOn: Projets
+- assertVisible: Etagere, 1 étape sur 2, Tout est là

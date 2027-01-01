@@ -40,7 +40,12 @@ done
 [[ -z "$stuck" ]] || { echo "Une alerte d'Android couvre l'écran : $stuck ne répond pas." >&2; exit 1; }
 
 failed=0
-play() { maestro test --test-output-dir "$output/$1" "$flows/$2" || { failed=1; return 1; }; }
+# Ce qu'Android voit à l'écran, avant que le parcours suivant n'efface tout.
+show_screen() {
+  echo "--- Textes à l'écran après l'échec de « $1 »"
+  adb exec-out uiautomator dump /dev/tty | grep -oE '(text|content-desc)="[^"]+"' || true
+}
+play() { maestro test --test-output-dir "$output/$1" "$flows/$2" || { failed=1; show_screen "$1"; return 1; }; }
 
 adb uninstall "$package" > /dev/null 2>&1 || true
 if [[ -n "$old_apk" ]]; then

@@ -1,11 +1,12 @@
 import { InventoryError, type BackupStatus, type Created, type FurnitureInput, type Inventory, type Undo } from '../domain/inventory';
 import { completeItem } from '../domain/item';
 import { borrowerOf } from '../domain/loan';
-import { cleanName, cleanText } from '../domain/names';
+import { cleanName, cleanNotes, cleanText } from '../domain/names';
 import { mergeFrames, photoError, readPhoto } from '../domain/photo';
 import { MAX_BOX_NUMBER } from '../domain/places';
+import { stepPosition } from '../domain/project';
 import type { ChangeLine, Group, GroupStore, Replica } from '../domain/replica';
-import { checkEntity, checkRemovable, type Entities, type EntityKind } from '../domain/rules';
+import { checkEntity, checkRemovable, KINDS, type Entities, type EntityKind } from '../domain/rules';
 import type { ItemKind, Place, ShelfPlace, Snapshot } from '../domain/types';
 import { fromBackup, invalid, toBackup } from './backup';
 import { clockMs, nextClock } from './clock';
@@ -17,7 +18,7 @@ import { migrate } from './migrations';
 import { fromBase64, openPhotoStore, toBase64, type PhotoFiles } from './photos';
 import { createQueue } from './queue';
 import { MAPPINGS, type Row } from './rows';
-import { complete, isSame, KINDS, save, type NewLine } from './save';
+import { complete, isSame, save, type NewLine } from './save';
 
 export type InventoryDeps = {
   newId(): string;
@@ -33,6 +34,9 @@ const NOT_FOUND: Record<EntityKind, string> = {
   furniture: 'Ce meuble n’existe plus.',
   box: 'Cette boîte n’existe plus.',
   item: 'Cet objet n’existe plus.',
+  project: 'Ce projet n’existe plus.',
+  step: 'Cette étape n’existe plus.',
+  need: 'Ce besoin n’existe plus.',
 };
 
 const cleanFurniture = ({ letter, name, zone, kind, slots }: FurnitureInput): FurnitureInput => ({
@@ -51,6 +55,9 @@ function listOf<K extends EntityKind>(snapshot: Snapshot, kind: K): readonly Ent
     furniture: snapshot.furniture,
     box: snapshot.boxes,
     item: snapshot.items,
+    project: snapshot.projects,
+    step: snapshot.steps,
+    need: snapshot.needs,
   };
   return lists[kind];
 }
@@ -60,7 +67,19 @@ async function load(db: SqlDb): Promise<Snapshot> {
     const rows = await db.all<Row>(`SELECT * FROM ${kind} WHERE deleted_at IS NULL ORDER BY ${MAPPINGS[kind].order}`);
     return rows.map(MAPPINGS[kind].fromRow);
   };
-  return { furniture: await living('furniture'), boxes: await living('box'), items: await living('item') };
+  const projects = await living('project');
+  // Supprimer un projet ou une étape ne supprime que sa ligne : l’annuler, même après une fusion, remet tout son contenu.
+  const projectIds = new Set(projects.map(({ id }) => id));
+  const steps = (await living('step')).filter(({ projectId }) => projectIds.has(projectId));
+  const stepIds = new Set(steps.map(({ id }) => id));
+  return {
+    furniture: await living('furniture'),
+    boxes: await living('box'),
+    items: await living('item'),
+    projects,
+    steps: steps.filter(({ parentId }) => parentId === null || stepIds.has(parentId)),
+    needs: (await living('need')).filter(({ projectId }) => projectIds.has(projectId)),
+  };
 }
 
 const writeMeta = (db: SqlDb, key: string, value: string) =>
@@ -145,6 +164,9 @@ async function readBorrowers(db: SqlDb): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
+const RECENT = 'recent_items';
+const MAX_RECENT = 5;
+
 type Change<K extends EntityKind> = { save?: Entities[K]; remove?: string };
 
 /** Une seule instance par base : l’inventaire en mémoire fait foi pour les vérifications. */
@@ -161,6 +183,7 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
   let snapshot = await load(db);
   let lineCount = await countLines(db);
   let backup: SavedBackup = { ...NO_BACKUP, ...JSON.parse((await local.get(BACKUP).catch(() => null)) ?? '{}') };
+  let recentIds: readonly string[] = JSON.parse((await local.get(RECENT).catch(() => null)) ?? '[]');
   /** Le dernier fichier préparé, pas encore confirmé. */
   let exported: Pick<SavedBackup, 'savedAt' | 'lines'> | null = null;
   const readStatus = (): BackupStatus => ({ savedAt: backup.savedAt, hasChanged: lineCount !== backup.lines, snoozedAt: backup.snoozedAt });
@@ -331,6 +354,30 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
     moveItem: async (id, place) => update('item', id, { place: cleanPlace(place) }),
     removeItem: (id) => remove('item', id),
 
+    addProject: (name) => enqueue(() => create('project', { id: deps.newId(), name: cleanName(name), notes: '', doneAt: null })),
+    updateProject: async (id, { name, notes }) =>
+      update('project', id, { ...(name !== undefined && { name: cleanName(name) }), ...(notes !== undefined && { notes: cleanNotes(notes) }) }),
+    setProjectDone: (id, isDone) => update('project', id, ({ doneAt }) => ({ doneAt: isDone ? (doneAt ?? deps.now()) : null })),
+    removeProject: (id) => remove('project', id),
+
+    addStep: (projectId, name, parentId = null) =>
+      enqueue(() => {
+        const position = Math.max(0, ...snapshot.steps.filter((step) => step.projectId === projectId).map((step) => step.position)) + 1;
+        return create('step', { id: deps.newId(), projectId, parentId, name: cleanName(name), note: '', isDone: false, position });
+      }),
+    updateStep: async (id, { name, note }) =>
+      update('step', id, { ...(name !== undefined && { name: cleanName(name) }), ...(note !== undefined && { note: cleanText(note) }) }),
+    setStepDone: (id, isDone) => update('step', id, { isDone }),
+    moveStep: (id, by) => update('step', id, ({ position }) => ({ position: stepPosition(snapshot, id, by) ?? position })),
+    removeStep: (id) => remove('step', id),
+
+    addNeed: (projectId, { name, itemId, quantity }) =>
+      enqueue(() => create('need', { id: deps.newId(), projectId, name: cleanName(name), itemId, quantity: cleanText(quantity), state: 'missing' })),
+    updateNeed: async (id, { name, itemId, quantity }) =>
+      update('need', id, { ...(name !== undefined && { name: cleanName(name) }), ...(itemId !== undefined && { itemId }), ...(quantity !== undefined && { quantity: cleanText(quantity) }) }),
+    setNeedState: (id, state) => update('need', id, { state }),
+    removeNeed: (id) => remove('need', id),
+
     exportJson: () =>
       enqueue(async () => {
         const images: Record<string, string> = {};
@@ -358,8 +405,10 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
           for (const kind of KINDS) {
             const entities = listOf(imported, kind);
             const kept = new Set(entities.map(({ id }) => id));
-            const removed = listOf(snapshot, kind).filter(({ id }) => !kept.has(id));
-            lines = lines.concat(await save(db, kind, entities, removed.map(({ id }) => id), deletedAt));
+            // Dans la base et non dans `snapshot`, qui cache le contenu des projets supprimés.
+            const living = await db.all<{ id: string }>(`SELECT id FROM ${kind} WHERE deleted_at IS NULL`);
+            const removed = living.map(({ id }) => id).filter((id) => !kept.has(id));
+            lines = lines.concat(await save(db, kind, entities, removed, deletedAt));
           }
           return lines;
         });
@@ -374,6 +423,15 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
         if (exported) await saveBackup(exported);
       }),
     snoozeBackup: () => enqueue(() => saveBackup({ snoozedAt: deps.now() })),
+
+    getRecentIds: () => recentIds,
+    async rememberItem(id) {
+      if (recentIds[0] === id) return;
+      const isHere = new Set(snapshot.items.map((item) => item.id));
+      recentIds = [id, ...recentIds.filter((other) => other !== id && isHere.has(other))].slice(0, MAX_RECENT);
+      publish(snapshot);
+      await enqueue(() => local.set(RECENT, JSON.stringify(recentIds))).catch(() => undefined);
+    },
 
     getGroup: () =>
       enqueue(async () => {

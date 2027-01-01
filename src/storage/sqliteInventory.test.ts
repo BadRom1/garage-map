@@ -61,7 +61,7 @@ describe('ouverture', () => {
       expect(after.getSnapshot()).toEqual(snapshot);
       expect(snapshot.items).toHaveLength(1);
       expect(await second.all('SELECT * FROM meta')).toEqual(device);
-      expect(await second.all('PRAGMA user_version')).toEqual([{ user_version: 3 }]);
+      expect(await second.all('PRAGMA user_version')).toEqual([{ user_version: 4 }]);
       second.close();
     } finally {
       rmSync(folder, { recursive: true });

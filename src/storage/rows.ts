@@ -75,4 +75,41 @@ export const MAPPINGS: { [K in EntityKind]: Mapping<Entities[K]> } = {
       place: row.box_id === null ? shelfFromRow(row) : { boxId: row.box_id as string },
     }),
   },
+  project: {
+    fields: ['name', 'notes', 'doneAt'],
+    columns: ['id', 'name', 'notes', 'done_at'],
+    order: 'seq',
+    toRow: ({ id, name, notes, doneAt }) => ({ id, name, notes, done_at: doneAt }),
+    fromRow: (row) => ({ id: row.id as string, name: row.name as string, notes: row.notes as string, doneAt: row.done_at as number | null }),
+  },
+  step: {
+    fields: ['projectId', 'parentId', 'name', 'note', 'isDone', 'position'],
+    columns: ['id', 'project_id', 'parent_id', 'name', 'note', 'is_done', 'position'],
+    // À position égale, `id` donne le même ordre sur tous les appareils.
+    order: 'position, id',
+    toRow: ({ id, projectId, parentId, name, note, isDone, position }) => ({ id, project_id: projectId, parent_id: parentId, name, note, is_done: Number(isDone), position }),
+    fromRow: (row) => ({
+      id: row.id as string,
+      projectId: row.project_id as string,
+      parentId: row.parent_id as string | null,
+      name: row.name as string,
+      note: row.note as string,
+      isDone: row.is_done === 1,
+      position: row.position as number,
+    }),
+  },
+  need: {
+    fields: ['projectId', 'name', 'itemId', 'quantity', 'state'],
+    columns: ['id', 'project_id', 'name', 'item_id', 'quantity', 'state'],
+    order: 'seq',
+    toRow: ({ id, projectId, name, itemId, quantity, state }) => ({ id, project_id: projectId, name, item_id: itemId, quantity, state }),
+    fromRow: (row) => ({
+      id: row.id as string,
+      projectId: row.project_id as string,
+      name: row.name as string,
+      itemId: row.item_id as string | null,
+      quantity: row.quantity as string,
+      state: row.state as Entities['need']['state'],
+    }),
+  },
 };

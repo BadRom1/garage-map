@@ -1,4 +1,5 @@
-import type { Box, Furniture, Item, Place, ShelfPlace, Snapshot } from './types';
+import { isShoppingNeed } from './project';
+import type { Box, Furniture, Item, Need, Place, ShelfPlace, Snapshot } from './types';
 
 /** Un code d’étagère a un ou deux chiffres (« B5 », « B12 ») : ne pas dépasser 99. */
 export const MAX_SLOTS = 40;
@@ -74,10 +75,12 @@ export const findDuplicates = (snapshot: Snapshot): { furniture: Furniture[][]; 
   boxes: sharing(snapshot.boxes, ({ number }) => number),
 });
 
-export function shoppingList(snapshot: Snapshot): { out: Item[]; low: Item[] } {
+/** `needs` : ce qu’il faut acheter pour un projet et qui n’est pas dans l’inventaire. */
+export function shoppingList(snapshot: Snapshot): { out: Item[]; low: Item[]; needs: Need[] } {
   const bought = snapshot.items.filter(({ kind }) => kind !== 'tool');
   return {
     out: bought.filter(({ stock }) => stock === 'out'),
     low: bought.filter(({ stock }) => stock === 'low'),
+    needs: snapshot.needs.filter((need) => isShoppingNeed(snapshot, need)),
   };
 }

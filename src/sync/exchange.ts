@@ -1,6 +1,6 @@
 import { InventoryError } from '../domain/inventory';
 import type { ChangeLine, Replica, Side, VersionVector } from '../domain/replica';
-import type { EntityKind } from '../domain/rules';
+import { KINDS, type EntityKind } from '../domain/rules';
 import type { SyncCounts, SyncReport } from '../domain/synchronizer';
 import { failure } from './errors';
 import { exchangePhotos } from './exchangePhotos';
@@ -44,10 +44,10 @@ export const isSame = (a: VersionVector, b: VersionVector) => {
 };
 
 function createCounter() {
-  const seen: Record<EntityKind, Set<string>> = { furniture: new Set(), box: new Set(), item: new Set() };
+  const seen = new Map(KINDS.map((kind) => [kind as EntityKind, new Set<string>()]));
   return {
-    add: (lines: readonly ChangeLine[]) => lines.forEach(({ entity, entityId }) => seen[entity].add(entityId)),
-    counts: (): SyncCounts => ({ furniture: seen.furniture.size, box: seen.box.size, item: seen.item.size }),
+    add: (lines: readonly ChangeLine[]) => lines.forEach(({ entity, entityId }) => seen.get(entity)!.add(entityId)),
+    counts: (): SyncCounts => Object.fromEntries([...seen].map(([kind, ids]) => [kind, ids.size])) as SyncCounts,
   };
 }
 

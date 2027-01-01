@@ -1,6 +1,6 @@
 import type { EntityKind } from './rules';
 
-/** Meubles, boîtes et objets créés, modifiés ou supprimés. */
+/** Meubles, boîtes, objets et projets créés, modifiés ou supprimés. */
 export type SyncCounts = Record<EntityKind, number>;
 export type SyncReport = {
   received: SyncCounts;

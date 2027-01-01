@@ -20,6 +20,10 @@ export const outSince = ({ isOut }: Whereabouts): number | null => (typeof isOut
 /** Une chaîne vide si l’outil n’est prêté à personne. */
 export const borrowerOf = ({ isOut }: Whereabouts): string => (typeof isOut === 'object' ? isOut.to : '');
 
+/** Par ordre alphabétique. Un outil sorti peut être prêté ; un outil déjà prêté doit d’abord revenir. */
+export const lendableTools = (snapshot: Snapshot): Item[] =>
+  snapshot.items.filter((item) => item.kind === 'tool' && !borrowerOf(item)).sort((a, b) => a.name.localeCompare(b.name, 'fr', { numeric: true }));
+
 /** Du plus ancien au plus récent ; ceux dont la date n’est pas connue étaient sortis avant que l’appli la retienne. */
 export const outTools = (snapshot: Snapshot): Item[] =>
   snapshot.items.filter(({ isOut }) => isOut).sort((a, b) => (outSince(a) ?? 0) - (outSince(b) ?? 0));

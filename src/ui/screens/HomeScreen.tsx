@@ -6,19 +6,19 @@ import { boxOf, itemCode, shoppingList } from '../../domain/places';
 import { search, type SearchHit, type SearchResult } from '../../domain/search';
 import type { Item, Snapshot } from '../../domain/types';
 import { Button, IconButton, ripple } from '../components/Button';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { EmptyCard, PlaceRow } from '../components/Rows';
 import { Header, Screen } from '../components/Screen';
 import { SectionTitle, Txt } from '../components/Txt';
+import { UpdateCard } from '../components/UpdateCard';
 import { boxTitle, furnitureSubtitle, itemStatus, plural } from '../labels';
 import { useBack } from '../state/hooks';
-import { useSnapshot } from '../state/InventoryProvider';
+import { useRecentIds, useSnapshot } from '../state/InventoryProvider';
 import { useGo, useOpen } from '../state/navigation';
 import { session } from '../state/session';
 import { useStore } from '../state/store';
 import { colors, fonts } from '../theme';
 
-const EXAMPLES = ['12', 'foret béton', 'B5', 'M12'];
 const setQuery = (query: string) => session.set({ query });
 
 export function HomeScreen() {
@@ -26,8 +26,6 @@ export function HomeScreen() {
   const router = useRouter();
   const { go } = useGo();
   const query = useStore(session, (s) => s.query);
-  // Un exemple qui ne trouverait rien n'aide pas : on ne montre que ceux qui marchent dans ce garage.
-  const examples = useMemo(() => EXAMPLES.filter((q) => search(snapshot, q).groups.length > 0), [snapshot]);
   useBack(query !== '', () => setQuery(''));
 
   return (
@@ -52,17 +50,6 @@ export function HomeScreen() {
             <IconButton icon="scan" label="Scanner l’étiquette d’une boîte" onPress={() => go(() => router.push('/scanner'))} />
           )}
         </View>
-        {examples.length > 0 && (
-          <View style={styles.examples}>
-            {examples.map((example) => (
-              <Pressable key={example} onPress={() => setQuery(example)} accessibilityRole="button" accessibilityLabel={`Chercher ${example}`} android_ripple={ripple} style={styles.example}>
-                <Txt weight="medium" color={colors.white}>
-                  {example}
-                </Txt>
-              </Pressable>
-            ))}
-          </View>
-        )}
       </Header>
       {query.trim() ? <Results snapshot={snapshot} query={query} /> : <Idle snapshot={snapshot} />}
     </Screen>
@@ -130,14 +117,16 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
   const router = useRouter();
   const open = useOpen();
   const { go } = useGo();
-  const recentIds = useStore(session, (s) => s.recentIds);
+  const recentIds = useRecentIds();
   const recents = recentIds.flatMap((id) => snapshot.items.find((item) => item.id === id) ?? []);
   const shopping = useMemo(() => shoppingList(snapshot), [snapshot]);
-  const toBuy = shopping.out.length + shopping.low.length;
+  const toBuy = shopping.out.length + shopping.low.length + shopping.needs.length;
   const outCount = useMemo(() => outTools(snapshot).length, [snapshot]);
+  const outText = outCount > 1 ? 'sortis ou prêtés' : 'sorti ou prêté';
 
   return (
     <ScrollView style={styles.fill} contentContainerStyle={[styles.content, styles.idle]} keyboardShouldPersistTaps="handled">
+      <UpdateCard />
       {snapshot.furniture.length === 0 ? (
         <EmptyCard
           title="Ton garage est vide"
@@ -149,6 +138,19 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
         snapshot.items.length === 0 && (
           <EmptyCard title="Rien d’inventorié pour l’instant" text="Ajoute un premier objet, tu le retrouveras ici en tapant son nom." action="Ajouter un objet" onPress={() => go(() => router.navigate('/ajouter'))} />
         )
+      )}
+      {snapshot.furniture.length > 0 && (
+        <View style={styles.tiles}>
+          <Shortcut icon="scan" text="Scanner" label="Scanner une étiquette" onPress={() => go(() => router.push('/scanner'))} />
+          <Shortcut icon="plus" text="Ajouter" label="Ajouter un objet" onPress={() => go(() => router.navigate('/ajouter'))} />
+          <Shortcut icon="lend" text="Prêter" label="Prêter un outil" onPress={() => go(() => router.push('/preter'))} />
+        </View>
+      )}
+      {toBuy + outCount > 0 && (
+        <View style={styles.tiles}>
+          {toBuy > 0 && <CountCard count={toBuy} text="à racheter" label={`${plural(toBuy, 'article')} à racheter`} onPress={() => go(() => router.navigate('/racheter'))} />}
+          {outCount > 0 && <CountCard count={outCount} text={outText} label={`${plural(outCount, 'outil')} ${outText}`} onPress={() => go(() => router.push('/sortis'))} />}
+        </View>
       )}
       {recents.length > 0 && (
         <View>
@@ -166,19 +168,31 @@ function Idle({ snapshot }: { snapshot: Snapshot }) {
           ))}
         </View>
       )}
-      {toBuy > 0 && <CountCard count={toBuy} text="à prévoir au prochain passage au magasin" onPress={() => go(() => router.navigate('/racheter'))} />}
-      {outCount > 0 && <CountCard count={outCount} text={outCount > 1 ? 'outils sortis ou prêtés' : 'outil sorti ou prêté'} onPress={() => go(() => router.push('/sortis'))} />}
     </ScrollView>
   );
 }
 
-function CountCard({ count, text, onPress }: { count: number; text: string; onPress: () => void }) {
+type TileProps = { text: string; /** Lu par TalkBack : le texte affiché, seul, est trop court. */ label: string; onPress: () => void };
+
+function Shortcut({ icon, text, label, onPress }: TileProps & { icon: IconName }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${count} ${text}`} android_ripple={ripple} style={styles.count}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} android_ripple={ripple} style={[styles.tile, styles.shortcut]}>
+      <Icon name={icon} size={28} color={colors.white} />
+      {/* Plus grand, « Scanner » serait coupé. */}
+      <Txt weight="semibold" color={colors.white} maxFontSizeMultiplier={1.5}>
+        {text}
+      </Txt>
+    </Pressable>
+  );
+}
+
+function CountCard({ count, text, label, onPress }: TileProps & { count: number }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} android_ripple={ripple} style={[styles.tile, styles.count]}>
       <Txt size={34} weight="condensed" color={colors.yellow}>
         {count}
       </Txt>
-      <Txt weight="semibold" color={colors.white} style={styles.fill}>
+      <Txt size={15} weight="semibold" color={colors.white}>
         {text}
       </Txt>
     </Pressable>
@@ -200,9 +214,10 @@ const styles = StyleSheet.create({
   idle: { gap: 22 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58, paddingLeft: 16, paddingRight: 8, borderRadius: 14, backgroundColor: colors.white },
   input: { flex: 1, minHeight: 50, padding: 0, color: colors.ink, fontFamily: fonts.medium, fontSize: 20 },
-  examples: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  example: { minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: 24, backgroundColor: colors.tealLight, overflow: 'hidden' },
   sectionHeader: { marginTop: 18 },
   addFromQuery: { marginTop: 18 },
-  count: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, backgroundColor: colors.ink, overflow: 'hidden' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { flexGrow: 1, borderRadius: 14, overflow: 'hidden' },
+  shortcut: { flexBasis: 96, minHeight: 84, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 8, backgroundColor: colors.teal },
+  count: { flexBasis: 148, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: colors.ink },
 });

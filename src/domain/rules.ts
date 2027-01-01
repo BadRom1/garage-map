@@ -1,10 +1,15 @@
 import { InventoryError } from './inventory';
 import { cleanText } from './names';
 import { findBox, findFurniture, isValidLetter, itemsInBox, MAX_SLOTS } from './places';
-import type { Box, Furniture, Item, Place, Snapshot } from './types';
+import { findProject } from './project';
+import type { Box, Furniture, Item, Need, Place, Project, Snapshot, Step } from './types';
 
-export type Entities = { furniture: Furniture; box: Box; item: Item };
+export type Entities = { furniture: Furniture; box: Box; item: Item; project: Project; step: Step; need: Need };
 export type EntityKind = keyof Entities;
+
+/** Du contenant au contenu : l’ordre des clés étrangères. */
+export const KINDS = ['furniture', 'box', 'item', 'project', 'step', 'need'] as const satisfies readonly EntityKind[];
+
 
 const slotWord = (furniture: Furniture) => (furniture.kind === 'drawers' ? 'de tiroir' : 'd’étagère');
 
@@ -56,10 +61,21 @@ function checkBoxNumber(snapshot: Snapshot, { id, number }: Box): void {
   }
 }
 
+function checkStep(snapshot: Snapshot, { projectId, parentId }: Step): void {
+  if (parentId === null) return;
+  const parent = snapshot.steps.find(({ id }) => id === parentId);
+  if (!parent || parent.projectId !== projectId || parent.parentId !== null) throw new InventoryError('not-found', 'Cette étape n’existe plus.');
+}
+
 /** Lève une `InventoryError` si l’entité ne peut pas exister ainsi dans cet inventaire. */
 export function checkEntity<K extends EntityKind>(snapshot: Snapshot, kind: K, entity: Entities[K]): void {
   if (kind === 'furniture') return checkFurniture(snapshot, entity as Furniture);
   checkName(entity.name);
+  if (kind === 'project') return;
+  if (kind === 'step' || kind === 'need') {
+    if (!findProject(snapshot, (entity as Step | Need).projectId)) throw new InventoryError('not-found', 'Ce projet n’existe plus.');
+    return kind === 'step' ? checkStep(snapshot, entity as Step) : undefined;
+  }
   checkPlace(snapshot, (entity as Box | Item).place);
   if (kind === 'box') checkBoxNumber(snapshot, entity as Box);
 }

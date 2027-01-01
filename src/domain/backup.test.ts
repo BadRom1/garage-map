@@ -5,7 +5,7 @@ import type { BackupStatus } from './inventory';
 
 const DAY = 24 * 3600 * 1000;
 const NOW = 1_000 * DAY;
-const EMPTY = { furniture: [], boxes: [], items: [] };
+const EMPTY = { furniture: [], boxes: [], items: [], projects: [], steps: [], needs: [] };
 const never: BackupStatus = { savedAt: null, hasChanged: true, snoozedAt: null };
 const daysAgo = (days: number): BackupStatus => ({ ...never, savedAt: NOW - days * DAY });
 

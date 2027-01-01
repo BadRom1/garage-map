@@ -9,13 +9,14 @@ import { ripple } from './Button';
 import { Icon, type IconName } from './Icon';
 import { Txt } from './Txt';
 
-export type TabName = 'index' | 'garage' | 'ajouter' | 'racheter';
+export type TabName = 'index' | 'projets' | 'garage' | 'ajouter' | 'racheter';
 
-const TABS: { name: TabName; href: '/' | '/garage' | '/ajouter' | '/racheter'; label: string; icon: IconName }[] = [
+const TABS: { name: TabName; href: '/' | '/projets' | '/garage' | '/ajouter' | '/racheter'; label: string; icon: IconName }[] = [
   { name: 'index', href: '/', label: 'Chercher', icon: 'search' },
+  { name: 'projets', href: '/projets', label: 'Projets', icon: 'projects' },
   { name: 'garage', href: '/garage', label: 'Garage', icon: 'garage' },
   { name: 'ajouter', href: '/ajouter', label: 'Ajouter', icon: 'plus' },
-  { name: 'racheter', href: '/racheter', label: 'À racheter', icon: 'cart' },
+  { name: 'racheter', href: '/racheter', label: 'Courses', icon: 'cart' },
 ];
 
 /** `stacked` : affichée par un écran posé au-dessus des onglets, qu'il faut alors refermer. */

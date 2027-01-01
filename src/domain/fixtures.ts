@@ -53,4 +53,7 @@ export const GARAGE: Snapshot = {
   items: ITEMS.map(([name, at, stock], index) =>
     makeItem(`i-${index + 1}`, name, typeof at === 'number' ? { boxId: `b-${at}` } : shelf(at), stock),
   ),
+  projects: [],
+  steps: [],
+  needs: [],
 };

@@ -9,10 +9,10 @@ import { Txt } from '../components/Txt';
 import { run } from '../state/actions';
 import { restoreBackup, shareBackup } from '../state/backup';
 import { useNow } from '../state/clock';
-import { useBackupStatus, useInventory, useSnapshot } from '../state/InventoryProvider';
+import { useBackupStatus, useInventory, useSnapshot, useUpdates, useUpdateStatus } from '../state/InventoryProvider';
 import { backupText, photosText } from '../labels';
+import { checkUpdate, download } from '../state/update';
 import { useGo } from '../state/navigation';
-import { colors } from '../theme';
 
 export function SettingsScreen() {
   const inventory = useInventory();
@@ -22,6 +22,8 @@ export function SettingsScreen() {
   const photos = photosText(useSnapshot());
   const { savedAt } = useBackupStatus();
   const now = useNow();
+  const updates = useUpdates();
+  const { available } = useUpdateStatus();
   return (
     <Screen>
       <Header title="Réglages" onBack={() => go(() => router.back())} />
@@ -51,14 +53,24 @@ export function SettingsScreen() {
           <Txt>Remplace tout l’inventaire de ce téléphone par le contenu d’un fichier de sauvegarde. Tes autres appareils suivront à la prochaine synchro.</Txt>
           <Button label="Restaurer une sauvegarde" variant="outline" big onPress={() => void run('backup', () => restoreBackup(inventory))} />
         </Card>
-        {!!nativeApplicationVersion && (
-          <Txt size={15} color={colors.muted} style={styles.version}>
-            Version {nativeApplicationVersion}
+        <Card style={styles.card}>
+          <Txt size={18} weight="bold" accessibilityRole="header">
+            Mise à jour
           </Txt>
-        )}
+          <Txt weight="semibold">
+            Version {nativeApplicationVersion ?? 'inconnue'}
+            {available ? `, la ${available.version} est disponible` : ''}
+          </Txt>
+          <Txt>L’appli demande à GitHub s’il y a une version plus récente. Rien de ton inventaire n’est envoyé.</Txt>
+          {available ? (
+            <Button label={`Télécharger la ${available.version}`} big onPress={() => void run('update', () => download(available))} />
+          ) : (
+            <Button label="Chercher une mise à jour" variant="outline" big onPress={() => void run('update', () => checkUpdate(updates))} />
+          )}
+        </Card>
       </ScrollView>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ content: { gap: 16, padding: 16 }, card: { gap: 12 }, version: { textAlign: 'center' } });
+const styles = StyleSheet.create({ content: { gap: 16, padding: 16 }, card: { gap: 12 } });

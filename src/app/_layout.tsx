@@ -3,7 +3,7 @@ import { Barlow_500Medium } from '@expo-google-fonts/barlow/500Medium';
 import { Barlow_600SemiBold } from '@expo-google-fonts/barlow/600SemiBold';
 import { Barlow_700Bold } from '@expo-google-fonts/barlow/700Bold';
 import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
-import { getAndroidId, getInstallationTimeAsync } from 'expo-application';
+import { getAndroidId, getInstallationTimeAsync, nativeApplicationVersion } from 'expo-application';
 import { randomUUID } from 'expo-crypto';
 import { useFonts } from 'expo-font';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
@@ -25,6 +25,8 @@ import { Txt } from '../ui/components/Txt';
 import { InventoryProvider, type Services } from '../ui/state/InventoryProvider';
 import { quiet, SCROLL_MS } from '../ui/state/quiet';
 import { colors } from '../ui/theme';
+import { fetchLatest } from '../update/github';
+import { createUpdates } from '../update/updates';
 
 export const unstable_settings = { anchor: '(tabs)' };
 
@@ -61,7 +63,8 @@ async function openServices(): Promise<Services> {
     crypto: expoCrypto,
     clock: systemClock,
   });
-  return { inventory, autoSync, synchronizer: createSynchronizer(inventory, transport, expoCrypto, autoSync.membership) };
+  const updates = createUpdates({ version: nativeApplicationVersion, fetchLatest, now: Date.now });
+  return { inventory, autoSync, updates, synchronizer: createSynchronizer(inventory, transport, expoCrypto, autoSync.membership) };
 }
 
 export default function RootLayout() {

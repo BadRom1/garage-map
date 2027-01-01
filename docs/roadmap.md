@@ -16,6 +16,9 @@
 6. **Étiquettes des boîtes** (en cours).
    - Fait : QR code sur chaque boîte, scan depuis « Chercher », planche A4 à imprimer.
    - À faire : essai sur téléphone et avec une vraie imprimante.
+7. **Projets** (en cours).
+   - Fait : étapes et sous-étapes, notes, outils et matériel nécessaires, ce qui manque, ajout aux courses, synchro et sauvegarde.
+   - À faire : essai sur téléphone.
 
 ## Photos des meubles, pour plus tard
 

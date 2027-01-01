@@ -59,8 +59,38 @@ export type Item = {
   place: Place;
 };
 
+export type Project = {
+  id: string;
+  name: string;
+  /** Peut avoir plusieurs lignes. */
+  notes: string;
+  /** En millisecondes ; null s’il est en cours. */
+  doneAt: number | null;
+};
+
+/** Une étape, ou une sous-étape si elle a un parent : un seul niveau. */
+export type Step = { id: string; projectId: string; parentId: string | null; name: string; note: string; isDone: boolean; position: number };
+
+/** Ce qu’il faut pour un projet. */
+export type Need = {
+  id: string;
+  projectId: string;
+  /** Le nom de l’objet au moment du choix : il reste si l’objet est supprimé. */
+  name: string;
+  /** L’objet de l’inventaire, qui a pu être supprimé ; null s’il est écrit à la main. */
+  itemId: string | null;
+  /** Texte libre : l’inventaire ne compte pas les pièces. */
+  quantity: string;
+  /** Ne sert que sans objet dans l’inventaire, dont le stock et le prêt font foi sinon. */
+  state: 'missing' | 'toBuy' | 'here';
+};
+
 export type Snapshot = {
   furniture: readonly Furniture[];
   boxes: readonly Box[];
   items: readonly Item[];
+  projects: readonly Project[];
+  /** Seulement celles dont le projet et l’étape existent encore. */
+  steps: readonly Step[];
+  needs: readonly Need[];
 };
