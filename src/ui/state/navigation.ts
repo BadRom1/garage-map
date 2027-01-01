@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import type { Box, Item, ShelfPlace, Snapshot } from '../../domain/types';
 import { resolvePlace } from '../labels';
 import { createGate } from './gate';
-import { rememberItem } from './session';
+import { useInventory } from './InventoryProvider';
 
 /**
  * Jeton de l'écran meuble au premier plan, s'il a été ouvert par une action annulable.
@@ -44,6 +44,7 @@ export const boxHref = ({ id, place }: Box) => {
 
 export function useOpen() {
   const router = useRouter();
+  const inventory = useInventory();
   const { go } = useGo();
   return useMemo(
     () => ({
@@ -52,12 +53,12 @@ export function useOpen() {
         const spot = resolvePlace(snapshot, item.place);
         if (!spot) return;
         go(() => {
-          rememberItem(item.id);
+          void inventory.rememberItem(item.id);
           router.push(shelfHref(spot.shelf, item.id));
         });
       },
     }),
-    [router, go],
+    [router, inventory, go],
   );
 }
 

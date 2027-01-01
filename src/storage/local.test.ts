@@ -200,3 +200,65 @@ describe('date de la dernière sauvegarde', () => {
     expect((await start('autre téléphone')).getBackupStatus()).toEqual(never);
   });
 });
+
+describe('objets consultés récemment', () => {
+  async function startWithItems(names: string[]) {
+    const inventory = await start();
+    const { id: furnitureId } = await inventory.addFurniture(shelves('A'));
+    const ids: string[] = [];
+    for (const name of names) ids.push((await inventory.addItem(name, 'tool', { furnitureId, slot: 1 })).id);
+    return { inventory, ids };
+  }
+
+  it('le dernier vient en premier, sans doublon, cinq au plus, et ils survivent à la fermeture', async () => {
+    const { inventory, ids } = await startWithItems(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(inventory.getRecentIds()).toEqual([]);
+    for (const id of [...ids, ids[3]]) await inventory.rememberItem(id);
+    const expected = [ids[3], ids[5], ids[4], ids[2], ids[1]];
+    expect(inventory.getRecentIds()).toEqual(expected);
+    close();
+    expect((await start()).getRecentIds()).toEqual(expected);
+  });
+
+  it('restent sur cet appareil : rien dans la base copiée, ni dans l’état de la sauvegarde', async () => {
+    const { inventory, ids } = await startWithItems(['a']);
+    await inventory.exportJson();
+    await inventory.confirmBackup();
+    await inventory.rememberItem(ids[0]);
+    expect(inventory.getBackupStatus().hasChanged).toBe(false);
+    expect(await open[0].all(`SELECT * FROM meta WHERE key LIKE '%recent%'`)).toEqual([]);
+  });
+
+  it('un objet supprimé laisse sa place au suivant', async () => {
+    const { inventory, ids } = await startWithItems(['a', 'b', 'c', 'd', 'e', 'f']);
+    for (const id of ids.slice(0, 5)) await inventory.rememberItem(id);
+    await inventory.removeItem(ids[4]);
+    await inventory.rememberItem(ids[5]);
+    expect(inventory.getRecentIds()).toEqual([ids[5], ids[3], ids[2], ids[1], ids[0]]);
+  });
+
+  it('préviennent les abonnés une seule fois, et gardent la même liste tant que rien ne change', async () => {
+    const { inventory, ids } = await startWithItems(['a']);
+    let calls = 0;
+    inventory.subscribe(() => calls++);
+    await inventory.rememberItem(ids[0]);
+    const recents = inventory.getRecentIds();
+    await inventory.rememberItem(ids[0]);
+    expect(calls).toBe(1);
+    expect(inventory.getRecentIds()).toBe(recents);
+  });
+
+  it('un stockage local en panne ne les empêche pas de servir jusqu’à la fermeture', async () => {
+    const inventory = await openInventory(openFile('garage.db'), {
+      newId: () => 'id',
+      now: () => time,
+      phoneId: null,
+      photos: createMemoryPhotos(),
+      openLocalDb: () => Promise.reject(new Error('illisible')),
+    });
+    const { id: furnitureId } = await inventory.addFurniture(shelves('A'));
+    const { id } = await inventory.addItem('a', 'tool', { furnitureId, slot: 1 });
+    await inventory.rememberItem(id);
+    expect(inventory.getRecentIds()).toEqual([id]);
+  });
+});

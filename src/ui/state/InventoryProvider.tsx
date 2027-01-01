@@ -84,6 +84,14 @@ export function useBackupStatus(): BackupStatus {
   );
 }
 
+export function useRecentIds(): readonly string[] {
+  const inventory = useInventory();
+  return useSyncExternalStore(
+    (listener) => inventory.subscribe(listener),
+    () => inventory.getRecentIds(),
+  );
+}
+
 const styles = StyleSheet.create({
   cover: { flex: 1, justifyContent: 'center', gap: 16, padding: 24, backgroundColor: colors.teal },
 });

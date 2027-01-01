@@ -145,6 +145,9 @@ async function readBorrowers(db: SqlDb): Promise<string[]> {
   return rows.map(({ name }) => name);
 }
 
+const RECENT = 'recent_items';
+const MAX_RECENT = 5;
+
 type Change<K extends EntityKind> = { save?: Entities[K]; remove?: string };
 
 /** Une seule instance par base : l’inventaire en mémoire fait foi pour les vérifications. */
@@ -161,6 +164,7 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
   let snapshot = await load(db);
   let lineCount = await countLines(db);
   let backup: SavedBackup = { ...NO_BACKUP, ...JSON.parse((await local.get(BACKUP).catch(() => null)) ?? '{}') };
+  let recentIds: readonly string[] = JSON.parse((await local.get(RECENT).catch(() => null)) ?? '[]');
   /** Le dernier fichier préparé, pas encore confirmé. */
   let exported: Pick<SavedBackup, 'savedAt' | 'lines'> | null = null;
   const readStatus = (): BackupStatus => ({ savedAt: backup.savedAt, hasChanged: lineCount !== backup.lines, snoozedAt: backup.snoozedAt });
@@ -374,6 +378,15 @@ export async function openInventory(db: SqlDb, deps: InventoryDeps): Promise<Inv
         if (exported) await saveBackup(exported);
       }),
     snoozeBackup: () => enqueue(() => saveBackup({ snoozedAt: deps.now() })),
+
+    getRecentIds: () => recentIds,
+    async rememberItem(id) {
+      if (recentIds[0] === id) return;
+      const isHere = new Set(snapshot.items.map((item) => item.id));
+      recentIds = [id, ...recentIds.filter((other) => other !== id && isHere.has(other))].slice(0, MAX_RECENT);
+      publish(snapshot);
+      await enqueue(() => local.set(RECENT, JSON.stringify(recentIds))).catch(() => undefined);
+    },
 
     getGroup: () =>
       enqueue(async () => {

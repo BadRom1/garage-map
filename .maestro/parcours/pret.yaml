@@ -24,3 +24,8 @@ name: Prêter un outil, le retrouver depuis l’accueil et le ranger
 - assertVisible: Tous tes outils sont à leur place.
 - tapOn: Retour
 - assertNotVisible: 1 outil sorti ou prêté
+# Le raccourci de l’accueil, avec le nom déjà utilisé.
+- tapOn: Prêter un outil
+- tapOn: Marteau, Outil, à sa place, rangé en A3
+- tapOn: "Prêter à Camille : Marteau"
+- assertVisible: 1 outil sorti ou prêté

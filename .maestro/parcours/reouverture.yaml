@@ -11,3 +11,10 @@ name: Tout est conservé après fermeture complète
 - assertVisible: Meuble A, Armoire, 6 étagères, 1 avec du contenu
 - tapOn: Chercher
 - runFlow: ../commun/retrouver.yaml
+# Ce qu’on vient de consulter est encore proposé à l’ouverture suivante.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: Consultés récemment
+    timeout: 90000
+- assertVisible: Colle bois, Consommable, il y en a, rangé en A3

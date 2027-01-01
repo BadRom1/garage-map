@@ -104,6 +104,9 @@ Dependabot propose une fois par mois au plus une PR pour npm et une pour les act
 41. **Planche à imprimer** (`ui/stickers.ts`) : une page HTML confiée à `expo-print`, qui ouvre l'écran d'impression d'Android ; on peut aussi y enregistrer un PDF. Tout se fait hors ligne. `expo-print` n'ajoute rien au manifeste.
     - **Taille** : 12 étiquettes de 94 × 42 mm par feuille A4. Le QR code fait 34 mm avec sa marge, 28 mm sans, et chaque module 0,75 mm : lisible à une trentaine de centimètres, avec de la réserve si l'imprimante réduit un peu. La correction Q tolère un quart de surface abîmée.
     - **Réglages du téléphone** : la taille du texte d'Android agrandirait aussi la planche. `textZoom: 100` l'évite ; le code Android d'`expo-print` le lit, même si le type de `printAsync` ne le dit pas.
+42. **Écran d'accueil** : la recherche d'abord, puis trois raccourcis (scanner, ajouter, prêter), ce qui reste à faire et les objets consultés récemment.
+    - **Objets récents** : dans la base locale (`storage/local.ts`), donc ni synchronisés, ni copiés par Android, ni dans le fichier de sauvegarde : ce qu'on cherche ne regarde que cet appareil.
+    - **Prêter** (`LendScreen`) : ne propose que les outils pas encore prêtés, et la même recherche que l'accueil. Prêter depuis l'étagère reste possible.
 
 ## Limites des prêts
 

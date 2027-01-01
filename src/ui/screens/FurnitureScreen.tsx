@@ -20,7 +20,7 @@ import { run } from '../state/actions';
 import { useBack, useFrozen } from '../state/hooks';
 import { useInventory, useSnapshot } from '../state/InventoryProvider';
 import { landing, useGo } from '../state/navigation';
-import { rememberItem, session } from '../state/session';
+import { session } from '../state/session';
 import { colors } from '../theme';
 
 type Form = { kind: 'rename' | 'lend'; id: string } | { kind: 'box'; id: string } | { kind: 'new-box'; name: string };
@@ -197,7 +197,7 @@ export function FurnitureScreen({ furnitureId, initialSlot, initialItemId, initi
           onToggle={() => {
             setOpenItemId(open ? null : item.id);
             setForm(null);
-            if (!open) rememberItem(item.id);
+            if (!open) void inventory.rememberItem(item.id);
           }}
           onStock={(stock) => change(`stock:${item.id}`, `${item.name} : ${STOCKS.find((s) => s.value === stock)!.label.toLowerCase()}`, () => inventory.setStock(item.id, stock))}
           onOut={(isOut, to) =>

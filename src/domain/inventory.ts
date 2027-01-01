@@ -70,6 +70,11 @@ export interface Inventory {
   /** Le fichier du dernier `exportJson` est bien enregistré. À ne dire que si l’utilisateur l’a confirmé. */
   confirmBackup(): Promise<void>;
   snoozeBackup(): Promise<void>;
+
+  /** Objets consultés sur cet appareil, le dernier d’abord. Certains ont pu être supprimés. La même liste tant que rien ne change. */
+  getRecentIds(): readonly string[];
+  /** Ne rejette jamais : au pire, cet objet est oublié à la fermeture. */
+  rememberItem(id: string): Promise<void>;
 }
 
 export type InventoryErrorCode =

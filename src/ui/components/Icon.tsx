@@ -13,6 +13,7 @@ const PATHS = {
   up: 'M5 15l7-7 7 7',
   check: 'M5 12.5 10 17.5 19 7',
   scan: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M7 12h10',
+  lend: 'M4 12h15M13 6l6 6-6 6',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
 };
 
